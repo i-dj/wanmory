@@ -12,6 +12,9 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/google/uuid"
+
+	"github.com/wanmory/wanmory/server/internal/auth"
 	"github.com/wanmory/wanmory/server/internal/jobs"
 )
 
@@ -54,7 +57,8 @@ func kindOf(name string) (struct{ typ, mime string }, error) {
 // 网页的普通上传和分片上传最后都走这里。
 //
 // name 是原始文件名，mtime 是原始修改时间（为空时用当前时间），sum 是 SHA-1（为空时读文件计算）。
-// 文件内容和已有照片完全相同时不保存，返回已有的照片和 duplicate = true。
+// 文件内容和已有照片完全相同时不保存，返回已有的照片和 duplicate = true（登录的人上传时，只和他看得到的照片比，
+// 见 FindByChecksumFor）。
 // 不会删除 src，由调用方负责。
 func (s *Service) ingest(ctx context.Context, src, name string, mtime time.Time, sum []byte) (*Asset, bool, error) {
 	name = cleanFileName(name)
@@ -72,7 +76,13 @@ func (s *Service) ingest(ctx context.Context, src, name string, mtime time.Time,
 		}
 	}
 
-	if existing, err := s.store.FindByChecksum(ctx, sum); err == nil {
+	find := s.store.FindByChecksum
+	if user := auth.UserID(ctx); user != uuid.Nil {
+		find = func(ctx context.Context, sum []byte) (*Asset, error) {
+			return s.store.FindByChecksumFor(ctx, sum, user)
+		}
+	}
+	if existing, err := find(ctx, sum); err == nil {
 		return existing, true, nil
 	} else if !errors.Is(err, ErrNotFound) {
 		return nil, false, err
@@ -82,9 +92,9 @@ func (s *Service) ingest(ctx context.Context, src, name string, mtime time.Time,
 	if err != nil {
 		return nil, false, fmt.Errorf("reading the upload folder setting: %w", err)
 	}
-	// 按上传时间分目录：upload/2026/10/IMG_0001.jpg
+	// 先放 incoming/，读完信息知道拍摄时间以后再挪到 upload/2025/2025-06/（见 organize.go）
 	now := time.Now()
-	dir := filepath.Join(uploadDir, now.Format("2006"), now.Format("01"))
+	dir := filepath.Join(uploadDir, incomingDir)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return nil, false, err
 	}

@@ -45,7 +45,7 @@ export default function BatchEditDialog({
         asset={earliest}
         original={null}
         count={assets.length}
-        edited={assets.some((a) => a.edited.includes('taken_at'))}
+        edited={assets.some((a) => a.edited.includes('taken_at') || a.guessed.includes('taken_at'))}
         onSave={saveDate}
         onClose={onClose}
       />
@@ -62,7 +62,7 @@ export default function BatchEditDialog({
       )}
       mapsOn={mapsOn}
       count={assets.length}
-      edited={assets.some((a) => a.edited.includes('location'))}
+      edited={assets.some((a) => a.edited.includes('location') || a.guessed.includes('location'))}
       onSave={(patch) => save(patch.reset ? { reset: patch.reset } : { location: patch.location ?? null })}
       onClose={onClose}
     />

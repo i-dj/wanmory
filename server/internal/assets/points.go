@@ -1,6 +1,7 @@
 package assets
 
 import (
+	"math"
 	"net/http"
 
 	"github.com/google/uuid"
@@ -12,7 +13,7 @@ import (
 
 // points：GET /api/assets/points，所有带地点的照片和视频：[[id, 拍摄时间（Unix 秒，没有就用文件修改时间）, 纬度, 经度,
 // 类型（0 照片、1 视频、2 动图）, 用户选的地名或 null, 谁传的（成员 ID）或 null], ...]，
-// 按时间排。网页「足迹」拿它把照片标在地图上。一万张也就几百 KB，写成数组不写字段名。
+// 按时间排。网页「足迹」拿它把照片标在地图上。写成数组不写字段名，坐标到 5 位小数，十万张压缩后约 1.5 MB。
 // 和人物一样，自己隐藏的照片也算（只有自己的地图上有）
 func (s *Service) points(w http.ResponseWriter, r *http.Request) {
 	rows, err := s.db.QueryContext(r.Context(), `
@@ -38,6 +39,8 @@ func (s *Service) points(w http.ResponseWriter, r *http.Request) {
 			httpx.InternalError(w, err)
 			return
 		}
+		// 坐标留 5 位小数（约 1 米）就够标在地图上，照片多了 JSON 能小三分之一
+		lat, lon = math.Round(lat*1e5)/1e5, math.Round(lon*1e5)/1e5
 		list = append(list, [7]any{id, t, lat, lon, kind, place, uploader})
 	}
 	if err := rows.Err(); err != nil {

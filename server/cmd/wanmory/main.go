@@ -76,12 +76,25 @@ func main() {
 		return
 	}
 
+	// wanmory organize-uploads：把以前按上传时间放的照片挪到按拍摄年月的文件夹
+	if len(os.Args) > 1 && os.Args[1] == "organize-uploads" {
+		if err := organizeUploads(ctx, os.Args[2:]); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
+
 	if err := run(ctx); err != nil {
 		log.Fatal(err)
 	}
 }
 
 func run(ctx context.Context) error {
+	// 生成缩略图的 libvips 按文件内容挑解码器：伪装成 .jpg 的 SVG、PDF、ImageMagick 格式也会去解，
+	// 这些解码器出过不少漏洞。照片、视频截图用不到它们，关掉（vipsthumbnail 是子进程，继承这个环境变量）
+	if os.Getenv("VIPS_BLOCK_UNTRUSTED") == "" {
+		os.Setenv("VIPS_BLOCK_UNTRUSTED", "1")
+	}
 	cfg, err := config.Load()
 	if err != nil {
 		return err
@@ -204,7 +217,7 @@ func run(ctx context.Context) error {
 	authService := auth.NewService(conn)
 	authService.SetAvatarDir(filepath.Join(cfg.DataDir, "avatars"))
 	authService.SetGuest(func(ctx context.Context) bool { // 访客模式：没登录也能只读浏览共享的照片
-		v, err := settings.GetOr(ctx, settingsStore, auth.SettingGuest, "on")
+		v, err := settings.GetOr(ctx, settingsStore, auth.SettingGuest, "off")
 		return err == nil && v == "on"
 	})
 
@@ -236,10 +249,10 @@ func run(ctx context.Context) error {
 	settings.NewHandler(settingsStore, registry).Routes(mux)
 	aiAdmin.Routes(mux)
 	perfService.Routes(mux)
-	// 版本号、GitHub 上有没有新版本（设置 → 系统更新）。WANMORY_UPDATE_REPO 设成空的就不检查
+	// 版本号、有没有新版本（设置 → 系统更新，先问官网 wanmory.com，问不到再问 GitHub）。WANMORY_UPDATE_REPO 设成空的就不检查
 	updateRepo, ok := os.LookupEnv("WANMORY_UPDATE_REPO")
 	if !ok {
-		updateRepo = "i-dj/wanmory"
+		updateRepo = version.DefaultRepo
 	}
 	version.NewUpdates(updateRepo).Routes(mux)
 	storage.NewHandler(roots).Routes(mux)
@@ -257,7 +270,8 @@ func run(ctx context.Context) error {
 	go assets.CleanStaleUploads(ctx, tusDir)
 	mux.Handle("/", webui.Handler()) // 其他路径都是前端页面
 
-	srv := &http.Server{Addr: cfg.Addr, Handler: httpx.SecureHeaders(perfService.Track(authService.Middleware(mux))), ReadHeaderTimeout: 10 * time.Second}
+	srv := &http.Server{Addr: cfg.Addr, Handler: httpx.SecureHeaders(httpx.Gzip(perfService.Track(authService.Middleware(mux)))), ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout: 2 * time.Minute} // 空闲的长连接两分钟后关掉，慢慢耗着不放的连接占不满服务器
 
 	workerDone := make(chan struct{})
 	go func() {

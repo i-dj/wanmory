@@ -65,7 +65,7 @@ func newSettingsRegistry(cfg config.Config, roots storage.Roots) *settings.Regis
 		Label:       "访客浏览",
 		Description: "允许未登录用户浏览共享内容，私有相册和隐藏照片不可见。公网访问建议关闭。",
 		Kind:        settings.KindChoice,
-		Default:     "on",
+		Default:     "off", // 默认关：服务器常常连着公网，没登录的人不该看得到任何照片
 		Choices: []settings.Choice{
 			{Value: "on", Label: "打开", Hint: "没登录也能看共享的照片"},
 			{Value: "off", Label: "关闭", Hint: "必须登录才能看"},

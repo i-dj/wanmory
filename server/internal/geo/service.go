@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/wanmory/wanmory/server/internal/auth"
+	"github.com/wanmory/wanmory/server/internal/db"
 	"github.com/wanmory/wanmory/server/internal/httpx"
 )
 
@@ -208,7 +210,7 @@ func (s *Service) place(w http.ResponseWriter, r *http.Request) {
 		SELECT CASE WHEN `+hasPlace+` THEN `+KeyExpr+` END, latitude, longitude,
 		       g.key IS NOT NULL, g.city, g.state, g.country, g.city_en, g.state_en, g.country_code
 		FROM assets LEFT JOIN geo_places g ON g.key = `+KeyExpr+`
-		WHERE id = $1`, id).Scan(&key, &lat, &lon, &known, &city, &state, &country, &cityEn, &stateEn, &code)
+		WHERE id = $1 AND (NOT hidden OR hidden_by = $2) AND `+db.Visible("assets", "$2"), id, auth.UserID(ctx)).Scan(&key, &lat, &lon, &known, &city, &state, &country, &cityEn, &stateEn, &code)
 	if errors.Is(err, sql.ErrNoRows) {
 		httpx.Error(w, http.StatusNotFound, "照片不存在")
 		return

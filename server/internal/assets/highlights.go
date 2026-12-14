@@ -168,13 +168,23 @@ func (s *Service) highlights(w http.ResponseWriter, r *http.Request) {
 	httpx.JSON(w, http.StatusOK, list)
 }
 
-// skipHighlight：POST /api/assets/highlights/skip，请求体 {"id": "..."}：这张以后不放进精选轮播（访客改不了，见 auth 的 guestAllowed）
+// skipHighlight：POST /api/assets/highlights/skip，请求体 {"id": "..."}：这张以后不放进精选轮播（访客改不了，见 auth 的 guestAllowed）。
+// 只能是自己看得到的照片（别人没分享的、别人隐藏的回答 404）
 func (s *Service) skipHighlight(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		ID uuid.UUID `json:"id"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<10)).Decode(&req); err != nil {
 		httpx.Error(w, http.StatusBadRequest, "请求格式不对")
+		return
+	}
+	ids, err := s.visibleOnly(r.Context(), []uuid.UUID{req.ID})
+	if err != nil {
+		httpx.InternalError(w, err)
+		return
+	}
+	if len(ids) == 0 {
+		httpx.Error(w, http.StatusNotFound, ErrNotFound.Error())
 		return
 	}
 	if _, err := s.db.ExecContext(r.Context(), `UPDATE assets SET no_highlight = true WHERE id = $1`, req.ID); err != nil {

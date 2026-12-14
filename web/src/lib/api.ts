@@ -38,6 +38,7 @@ export interface Asset {
   hidden: boolean // 隐藏了，只在「已隐藏」里显示
   description: string // 用户写的说明，没写是空字符串
   edited: ('taken_at' | 'location')[] // 在信息栏里改过的：拍摄时间、位置
+  guessed: ('taken_at' | 'location')[] // 照片里没有、按文件名或文件夹名猜的：拍摄时间、位置（能还原）
   deleted_at: string | null // 删除的时间，在「最近删除」里；没删除时为空
   camera: Camera | null
 }
@@ -477,7 +478,29 @@ export interface User {
   locale?: string // 自己选的界面语言（只在自己登录的回答里有）；没有是跟着浏览器
 }
 // guest：访客模式开着（没登录也能只读浏览共享的照片，见 server/internal/auth 的 guestPaths）
-export const authState = () => getJSON<{ setup_needed: boolean; user: User | null; guest: boolean }>('/api/auth/state')
+// sso：用 YesNAS 登录（单点登录）开着没有、没登录时要不要自动跳过去（见 server/internal/auth/sso.go）
+export const authState = () =>
+  getJSON<{ setup_needed: boolean; user: User | null; guest: boolean; sso?: { enabled: boolean; auto: boolean } }>(
+    '/api/auth/state',
+  )
+// ssoStartURL 是跳去 YesNAS 登录的地址（整页跳过去），登录完回到 next
+export const ssoStartURL = (next: string) => `/api/auth/sso/start?next=${encodeURIComponent(next)}`
+// ssoLink：YesNAS 账号和万象里同名的成员第一次对上时，输一次那个账号的万象密码确认绑定，回答登录后要去的页面
+export const ssoLink = (ticket: string, password: string) =>
+  send<{ next: string }>('POST', '/api/auth/sso/link', { ticket, password })
+// 单点登录的设置（管理员）：密钥只写不读（has_secret），callback 是要填到 YesNAS 里的回调地址
+export interface SSOSettings {
+  issuer: string
+  client_id: string
+  has_secret: boolean
+  auto: boolean
+  enabled: boolean
+  callback: string
+}
+export const getSSO = () => getJSON<SSOSettings>('/api/auth/sso')
+export const saveSSO = (v: { issuer: string; client_id: string; client_secret: string; auto: boolean }) =>
+  send<SSOSettings>('PUT', '/api/auth/sso', v)
+export const deleteSSO = () => send<void>('DELETE', '/api/auth/sso')
 // remember：「记住登录状态」，不记住时关了浏览器就退出
 // 开着两步验证时第一步只回答 totp_required 和一张票，接着用 loginTOTP 带着票和验证码登录
 type LoginResult = { user: User } | { totp_required: true; ticket: string }

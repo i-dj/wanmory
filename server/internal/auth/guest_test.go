@@ -14,7 +14,7 @@ func TestGuestAllowed(t *testing.T) {
 		{"GET", "/api/assets/0b1e/thumbnail", true},
 		{"GET", "/api/albums", true},
 		{"GET", "/api/people/0b1e/profile", true},
-		{"GET", "/api/users", true},
+		{"GET", "/api/users", false},               // 成员名单不给访客
 		{"GET", "/api/assets?view=deleted", false}, // 最近删除
 		{"GET", "/api/albums/0b1e/privacy", false}, // 相册的私有设置
 		{"GET", "/api/settings", false},

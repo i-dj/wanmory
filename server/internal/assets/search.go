@@ -36,15 +36,14 @@ type Option struct {
 func (s *Service) searchOptions(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	resp := map[string][]Option{"categories": {}, "cameras": {}, "lenses": {}}
+	// 每个分类各有几张：一次数完（以前每个分类单独数一遍整个图库，照片多了要好几秒）
+	counts, err := s.countTags(ctx, auth.UserID(ctx))
+	if err != nil {
+		httpx.InternalError(w, err)
+		return
+	}
 	for _, c := range s.categories {
-		f := Filter{Tag: c.Key, User: auth.UserID(ctx)}
-		var n int
-		args := []any{}
-		if err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM assets`+f.where(&args), args...).Scan(&n); err != nil {
-			httpx.InternalError(w, err)
-			return
-		}
-		if n > 0 {
+		if n := counts[c.Key]; n > 0 {
 			resp["categories"] = append(resp["categories"], Option{Value: c.Key, Label: c.Label, Count: n})
 		}
 	}
@@ -57,6 +56,32 @@ func (s *Service) searchOptions(w http.ResponseWriter, r *http.Request) {
 		resp[key] = list
 	}
 	httpx.JSON(w, http.StatusOK, resp)
+}
+
+// countTags 数每个分类（AI 算的 tags、手动归进来的 manual_tags，截图还认文件名）各有几张平时能看见的照片，
+// 和按分类筛选（Filter.Tag）的条件一致
+func (s *Service) countTags(ctx context.Context, user uuid.UUID) (map[string]int, error) {
+	args := []any{}
+	where := Filter{User: user}.where(&args)
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT t, count(DISTINCT assets.id) FROM assets
+		CROSS JOIN LATERAL unnest(assets.tags || assets.manual_tags ||
+			CASE WHEN `+photoFlags["screenshot"]+` THEN ARRAY['screenshot'] ELSE '{}'::text[] END) t`+where+`
+		GROUP BY t`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	counts := map[string]int{}
+	for rows.Next() {
+		var tag string
+		var n int
+		if err := rows.Scan(&tag, &n); err != nil {
+			return nil, err
+		}
+		counts[tag] = n
+	}
+	return counts, rows.Err()
 }
 
 // countBy 按 expr 的值数照片（平时能看见的），多的在前，最多 50 个

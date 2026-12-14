@@ -43,15 +43,20 @@ func (s *Service) bursts(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	// 每台相机的照片按时间排，每张和前一张比像不像（CLIP 向量；还没算向量的是 NULL，只按时间判断）。
 	// 按相机分开比，中间夹着别的手机拍的照片也不会把一组断开；.jpg、.jpeg 存了两份的时间一样、几乎一模一样，自然归进同一组
+	// 向量只在和前一张隔得不久（similarGap 以内）时才比：隔得久的用不上，照片多了全比一遍要一秒多
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT a.id, a.taken_at, a.file_size, COALESCE(a.exif->>'BurstUUID', ''), COALESCE(a.exif->>'Model', '') AS model,
-			1 - (e.embedding <=> lag(e.embedding) OVER w)
-		FROM assets a
-		LEFT JOIN clip_embeddings e ON e.asset_id = a.id AND e.model_id = $1
-		WHERE `+scopeConditions[ScopeNormal]+` AND a.type = 'image' AND a.taken_at IS NOT NULL AND NOT a.burst_reviewed
-		  AND `+db.Visible("a", "$2")+`
-		WINDOW w AS (PARTITION BY COALESCE(a.exif->>'Model', '') ORDER BY a.taken_at, a.id)
-		ORDER BY model, a.taken_at, a.id`, s.clipModel(), auth.UserID(ctx))
+		WITH t AS (
+			SELECT a.id, a.taken_at, a.file_size, COALESCE(a.exif->>'BurstUUID', '') AS burst, COALESCE(a.camera, '') AS model,
+				lag(a.id) OVER w AS prev_id, a.taken_at - lag(a.taken_at) OVER w AS gap
+			FROM assets a
+			WHERE `+scopeConditions[ScopeNormal]+` AND a.type = 'image' AND a.taken_at IS NOT NULL AND NOT a.burst_reviewed
+			  AND `+db.Visible("a", "$2")+`
+			WINDOW w AS (PARTITION BY COALESCE(a.camera, '') ORDER BY a.taken_at, a.id))
+		SELECT t.id, t.taken_at, t.file_size, t.burst, t.model,
+			CASE WHEN t.gap <= make_interval(secs => $3) THEN (
+				SELECT 1 - (e.embedding <=> p.embedding) FROM clip_embeddings e, clip_embeddings p
+				WHERE e.asset_id = t.id AND e.model_id = $1 AND p.asset_id = t.prev_id AND p.model_id = $1) END
+		FROM t ORDER BY t.model, t.taken_at, t.id`, s.clipModel(), auth.UserID(ctx), similarGap.Seconds())
 	if err != nil {
 		httpx.InternalError(w, err)
 		return

@@ -79,9 +79,9 @@ var smartFields = map[string]struct {
 	"taken":    {kindDate, takenExpr},
 	"added":    {kindDate, "created_at"},
 	"filename": {kindText, `regexp_replace(original_path, '^.*/', '')`},
-	"camera":   {kindText, `exif->>'Model'`},
+	"camera":   {kindText, `camera`}, // exif->>'Model'，单独存的一列（00038）
 	"make":     {kindText, `exif->>'Make'`},
-	"lens":     {kindText, `COALESCE(exif->>'LensModel', exif->>'Lens')`},
+	"lens":     {kindText, `lens`}, // COALESCE(exif->>'LensModel', exif->>'Lens')
 	"aperture": {kindNumber, numeric(`exif->>'FNumber'`)},
 	"focal":    {kindNumber, numeric(`exif->>'FocalLength'`)},
 	"iso":      {kindNumber, numeric(`exif->>'ISO'`)},

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"math"
 	"regexp"
 	"strconv"
@@ -14,7 +15,8 @@ import (
 	"github.com/wanmory/wanmory/server/internal/jobs"
 )
 
-// runMetadata 用 ExifTool 读取尺寸、拍摄时间和 GPS，完成后加入 thumbnail 任务。
+// runMetadata 用 ExifTool 读取尺寸、拍摄时间和 GPS（没有的按文件名、文件夹名猜），
+// 刚上传的照片挪到按拍摄年月的文件夹（见 organize.go），完成后加入 thumbnail 任务。
 func (s *Service) runMetadata(ctx context.Context, job *jobs.Job) error {
 	if job.AssetID == nil {
 		return errors.New("metadata job has no asset_id")
@@ -29,15 +31,28 @@ func (s *Service) runMetadata(ctx context.Context, job *jobs.Job) error {
 
 	tags, err := s.readExif(ctx, a.OriginalPath)
 	if err != nil {
+		if job.Attempts >= job.MaxAttempts { // 最后一次也读不出来：不再等了，放进 undated
+			if ferr := s.fileIncoming(ctx, a, nil, nil); ferr != nil {
+				log.Printf("metadata: cannot move %s out of incoming: %v", a.OriginalPath, ferr)
+			}
+		}
 		return err
 	}
 	m, err := parseMetadata(tags)
 	if err != nil {
 		return err
 	}
-	s.guessFromFolder(a, &m)
+	s.guessTaken(a, &m)
 	if err := s.store.UpdateMetadata(ctx, a.ID, m); err != nil {
 		return err
+	}
+	// 刚传上来的照片知道拍摄时间了，挪到按拍摄年月的文件夹。挪不了不影响入库，照片留在 incoming 里照样能看
+	var offset *string
+	if v, ok := firstString(tags, "OffsetTimeOriginal", "OffsetTime"); ok {
+		offset = &v
+	}
+	if err := s.fileIncoming(ctx, a, m.TakenAt, offset); err != nil {
+		log.Printf("metadata: cannot move %s out of incoming: %v", a.OriginalPath, err)
 	}
 	sortTime := a.FileMtime
 	if m.TakenAt != nil {

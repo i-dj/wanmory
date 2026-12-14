@@ -196,7 +196,9 @@ function ShotCard({ asset, onEditDate }: { asset: Asset; onEditDate: () => void 
   const FileIcon = asset.type === 'video' ? Film : ImageIcon
   const note = asset.edited.includes('taken_at')
     ? t('已调整')
-    : !asset.taken_at && t('文件里没有拍摄时间，按文件修改时间')
+    : asset.taken_at && asset.guessed.includes('taken_at')
+      ? t('照片里没有拍摄时间，按文件名或文件夹名推断')
+      : !asset.taken_at && t('文件里没有拍摄时间，按文件修改时间')
 
   return (
     <Card className="divide-y divide-line">
@@ -405,7 +407,11 @@ function LocationCard({ asset, mapsOn, onEdit }: { asset: Asset; mapsOn: boolean
         </a>
         <EditLink onClick={onEdit} />
       </div>
-      {asset.edited.includes('location') && <p className="-mt-1.5 px-3 pb-2 text-caption text-muted">{t('已修改')}</p>}
+      {(asset.edited.includes('location') || asset.guessed.includes('location')) && (
+        <p className="-mt-1.5 px-3 pb-2 text-caption text-muted">
+          {asset.edited.includes('location') ? t('已修改') : t('按文件夹名推断')}
+        </p>
+      )}
     </Card>
   )
 }

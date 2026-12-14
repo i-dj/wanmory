@@ -65,6 +65,8 @@ func demoBlocked(r *http.Request) (blocked bool, del demoDelete) {
 		return true, demoDelete{}
 	case r.Method == http.MethodDelete && p == "/api/auth/sessions": // 退出其他设备
 		return true, demoDelete{}
+	case r.Method == http.MethodPut && p == "/api/auth/name": // 改名字：演示账号是按名字认的，改了名就不受这些限制了
+		return true, demoDelete{}
 	case r.Method == http.MethodPut && p == "/api/auth/locale": // 界面语言（大家共用这个账号，只存在各自的浏览器里）
 		return true, demoDelete{}
 	case r.Method == http.MethodPost && strings.HasPrefix(p, "/api/auth/totp/"): // 开启、关掉两步验证（大家共用这个账号，开了别人就登不上）

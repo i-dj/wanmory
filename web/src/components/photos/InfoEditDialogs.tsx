@@ -23,14 +23,14 @@ export function AdjustDateDialog({
   asset,
   original,
   count = 1,
-  edited = asset.edited.includes('taken_at'),
+  edited = asset.edited.includes('taken_at') || (asset.taken_at != null && asset.guessed.includes('taken_at')),
   onSave,
   onClose,
 }: {
   asset: Asset
   original: AssetDetails['original'] | null
   count?: number
-  edited?: boolean // 有改过的（可以还原）
+  edited?: boolean // 有改过的或推断的（可以还原）
   onSave: Save
   onClose: () => void
 }) {
@@ -116,7 +116,7 @@ export function EditLocationDialog({
   asset,
   mapsOn,
   count = 1,
-  edited = asset.edited.includes('location'),
+  edited = asset.edited.includes('location') || (asset.latitude != null && asset.guessed.includes('location')),
   uniform = true,
   onSave,
   onClose,

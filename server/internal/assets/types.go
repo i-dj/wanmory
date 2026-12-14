@@ -83,7 +83,7 @@ type Metadata struct {
 	Latitude   *float64
 	Longitude  *float64
 	Exif       json.RawMessage
-	Guessed    []string // 上面哪些是按文件夹名猜的：'taken_at'、'location'
+	Guessed    []string // 上面哪些是按文件名、文件夹名猜的：'taken_at'、'location'
 }
 
 // Camera 是从 EXIF 里取出的拍摄参数，用于网页上鼠标悬停显示。

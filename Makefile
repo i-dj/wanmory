@@ -1,4 +1,4 @@
-.PHONY: dev build server run run-docker purge ml ml-run web web-dev live ipdb
+.PHONY: dev build server run run-docker purge organize-uploads ml ml-run web web-dev live ipdb
 
 DEV_DATABASE_URL ?= postgres://wanmory:wanmory_dev_pw@127.0.0.1:5432/wanmory
 
@@ -21,6 +21,10 @@ run:
 purge:
 	cd server && DATABASE_URL=$(DEV_DATABASE_URL) WANMORY_DATA_DIR=$(CURDIR)/data go run ./cmd/wanmory purge
 
+# 把以前按上传时间放的照片挪到按拍摄年月的文件夹：先只列清单，ARGS=--apply 才挪，ARGS="--undo 记录文件" 挪回去
+organize-uploads:
+	cd server && DATABASE_URL=$(DEV_DATABASE_URL) WANMORY_DATA_DIR=$(CURDIR)/data go run ./cmd/wanmory organize-uploads $(ARGS)
+
 # 在容器里运行后端，本机只需要 Docker
 run-docker:
 	docker compose -f docker/docker-compose.dev.yml --profile server up --build server
@@ -32,8 +36,9 @@ ml:
 
 # 单独运行 AI 服务（3003 端口），也就是设置里的「远程」：在这台电脑或另一台电脑上直接跑 Python。
 # Mac 上这样才用得上显卡（CoreML、MPS），Docker 里的内置 AI 服务只能用 CPU；第一次会下载人脸模型（约 340 MB）
+# 默认只让这台电脑连（它没有密码）；给另一台电脑用时 WANMORY_ML_HOST=0.0.0.0 make ml-run，并设 WANMORY_ML_TOKEN
 ml-run:
-	cd ml && WANMORY_FACE_MODEL_PRELOAD=1 uv run --extra torch python -m wanmory_ml
+	cd ml && WANMORY_ML_HOST=$${WANMORY_ML_HOST:-127.0.0.1} WANMORY_FACE_MODEL_PRELOAD=1 uv run --extra torch python -m wanmory_ml
 
 # 下载 IP 地址库（ip2region，登录日志里按 IP 显示大概在哪）到 data/ipdb，已经有了就跳过。Docker 镜像里自带，不用这一步
 IPDB_URL := https://raw.githubusercontent.com/lionsoul2014/ip2region/master/data

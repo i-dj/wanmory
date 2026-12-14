@@ -40,12 +40,11 @@ func newHashingStore(inner filestore.FileStore) *hashingStore {
 	return &hashingStore{inner: inner, hashes: map[string]*runningHash{}}
 }
 
-// UseIn 代替 filestore 的 UseIn：核心和取消、长度后定、拼接都经过这一层（这几个扩展要拿到 tusd 自己的上传对象）
+// UseIn 代替 filestore 的 UseIn：核心和取消、长度后定都经过这一层（这几个扩展要拿到 tusd 自己的上传对象）
 func (s *hashingStore) UseIn(composer *handler.StoreComposer) {
 	composer.UseCore(s)
 	composer.UseTerminater(s)
-	composer.UseConcater(s)
-	composer.UseLengthDeferrer(s)
+	composer.UseLengthDeferrer(s) // 上传前检查时会拒绝长度后定的；拼接在 tus.go 里关掉了，不再挂上
 }
 
 func (s *hashingStore) NewUpload(ctx context.Context, info handler.FileInfo) (handler.Upload, error) {

@@ -88,8 +88,8 @@ func (s *Service) loginTOTP(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusUnauthorized, "登录已经过期，请重新输入名字和密码")
 		return
 	}
-	ip := clientIP(r)
-	if wait, blocked := logins.blocked(ip, t.name); blocked {
+	ips := clientIPs(r)
+	if wait, blocked := logins.blocked(ips, t.name); blocked {
 		dropTicket(req.Ticket)
 		w.Header().Set("Retry-After", strconv.Itoa(int(wait.Seconds())+1))
 		httpx.Error(w, http.StatusTooManyRequests, waitMessage(wait))
@@ -97,7 +97,7 @@ func (s *Service) loginTOTP(w http.ResponseWriter, r *http.Request) {
 	}
 	err := s.checkSecondFactor(r.Context(), t.user, req.Code)
 	if errors.Is(err, ErrBadCode) {
-		logins.fail(ip, t.name)
+		logins.fail(ips, t.name)
 		s.noteLogin(r.Context(), r, t.name, false)
 		tickets.Lock()
 		t.tries++
@@ -127,7 +127,7 @@ func (s *Service) loginTOTP(w http.ResponseWriter, r *http.Request) {
 		httpx.InternalError(w, errors.Join(err, errors.New("刚建的会话找不到")))
 		return
 	}
-	logins.succeed(ip, t.name)
+	logins.succeed(ips, t.name)
 	s.noteLogin(r.Context(), r, u.Name, true)
 	log.Printf("auth: %q signed in with two-step verification", u.Name)
 	s.issueCookie(w, r, token, t.remember)

@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -62,9 +63,12 @@ type Service struct {
 	avatarDir string // 上传的头像存在哪（SetAvatarDir），见 avatar.go
 	// guest 是访客模式开着没有（设置里的 auth.guest）：开着时没登录的人也能只读浏览，见 Middleware
 	guest func(ctx context.Context) bool
+	// 单点登录（sso.go）：等着 YesNAS 跳回来的登录、发行者的说明和公钥缓存，第一次用时建
+	ssoOnce sync.Once
+	ssoSt   *ssoState
 }
 
-// SettingGuest 是设置里的「访客浏览」（on / off，默认 on），见 SetGuest
+// SettingGuest 是设置里的「访客浏览」（on / off，默认 off），见 SetGuest
 const SettingGuest = "auth.guest"
 
 // SetGuest 接上「访客模式开着没有」，没接时访客模式关着
@@ -243,8 +247,14 @@ func (s *Service) DeleteUser(ctx context.Context, id uuid.UUID) error {
 			return ErrLastAdmin
 		}
 	}
-	// 他隐藏的照片取消隐藏，不然谁都看不到了；他的私有相册删掉（照片不删），共享相册留着，以后由管理员管
-	if _, err := s.db.ExecContext(ctx, `UPDATE assets SET hidden = false, hidden_by = NULL, hidden_via = NULL, updated_at = now() WHERE hidden_by = $1`, id); err != nil {
+	// 他传的照片交给最早的管理员（上传人空着的照片全家、连访客都看得到，不能这样）；
+	// 他隐藏的照片还是隐藏着，归那位管理员，在「已隐藏」里能看到。他的私有相册删掉（照片不删），共享相册留着，以后由管理员管
+	if _, err := s.db.ExecContext(ctx, `
+		WITH heir AS (SELECT id FROM users WHERE is_admin AND id <> $1 ORDER BY created_at LIMIT 1)
+		UPDATE assets SET uploaded_by = CASE WHEN uploaded_by = $1 THEN (SELECT id FROM heir) ELSE uploaded_by END,
+		       hidden_by = CASE WHEN hidden_by = $1 THEN (SELECT id FROM heir) ELSE hidden_by END,
+		       updated_at = now()
+		WHERE uploaded_by = $1 OR hidden_by = $1`, id); err != nil {
 		return err
 	}
 	if _, err := s.db.ExecContext(ctx, `DELETE FROM albums WHERE owner_id = $1 AND private`, id); err != nil {

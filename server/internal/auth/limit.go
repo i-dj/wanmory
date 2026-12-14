@@ -5,6 +5,7 @@ import (
 	"net"
 	"net/http"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -46,13 +47,22 @@ func (l *limiter) recent(key string, now time.Time) []time.Time {
 	return list
 }
 
-// blocked 这个 IP、名字现在能不能再试；不能时返回还要等多久
-func (l *limiter) blocked(ip, name string) (time.Duration, bool) {
+// limitKeys 是一次登录要记的键：每个可能的来源 IP（见 clientIPs）各一个，再加名字
+func limitKeys(ips []string, name string) map[string]int {
+	keys := map[string]int{"name:" + strings.ToLower(name): maxNameFail}
+	for _, ip := range ips {
+		keys["ip:"+ip] = maxIPFails
+	}
+	return keys
+}
+
+// blocked 这些 IP、这个名字现在能不能再试；不能时返回还要等多久
+func (l *limiter) blocked(ips []string, name string) (time.Duration, bool) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	now := time.Now()
 	wait := time.Duration(0)
-	for key, limit := range map[string]int{"ip:" + ip: maxIPFails, "name:" + strings.ToLower(name): maxNameFail} {
+	for key, limit := range limitKeys(ips, name) {
 		if list := l.recent(key, now); len(list) >= limit {
 			wait = max(wait, failWindow-now.Sub(list[len(list)-limit]))
 		}
@@ -60,11 +70,11 @@ func (l *limiter) blocked(ip, name string) (time.Duration, bool) {
 	return wait, wait > 0
 }
 
-func (l *limiter) fail(ip, name string) {
+func (l *limiter) fail(ips []string, name string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	now := time.Now()
-	for _, key := range []string{"ip:" + ip, "name:" + strings.ToLower(name)} {
+	for key := range limitKeys(ips, name) {
 		l.fails[key] = append(l.recent(key, now), now)
 	}
 	// 被人换着 IP、名字刷：记录太多时把过期的清掉
@@ -75,34 +85,52 @@ func (l *limiter) fail(ip, name string) {
 	}
 }
 
-func (l *limiter) succeed(ip, name string) {
+func (l *limiter) succeed(ips []string, name string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	delete(l.fails, "ip:"+ip)
-	delete(l.fails, "name:"+strings.ToLower(name))
+	for key := range limitKeys(ips, name) {
+		delete(l.fails, key)
+	}
 }
 
 func waitMessage(d time.Duration) string {
 	return fmt.Sprintf("密码输错的次数太多了，请 %d 分钟后再试", max(1, int(d.Round(time.Minute).Minutes())))
 }
 
-// clientIP 是请求从哪来的。请求直接来自公网地址时就用它（伪造不了）；来自本机或局域网（前面有反向代理）时，
-// 才看代理加上的 X-Real-IP / X-Forwarded-For（取最后一个，是离我们最近的代理写的，前面的可能是客户端自己编的）
+// clientIP 是请求从哪来的（记登录记录、会话用），见 clientIPs
 func clientIP(r *http.Request) string {
+	return clientIPs(r)[0]
+}
+
+// clientIPs 是请求可能的来源 IP，登录防猜密码时每个都记。请求直接来自公网地址时只有它（伪造不了）；
+// 来自本机或局域网（前面有反向代理）时，看代理加上的 X-Forwarded-For（取最后一个，是离我们最近的代理写的，
+// 前面的可能是客户端自己编的）和 X-Real-IP。
+// 两个都记，是因为代理一般只设其中一个，另一个原样转发客户端自己带的（Caddy 只加 X-Forwarded-For，
+// 有的 nginx 配置只设 X-Real-IP）：只信一个的话，碰上另一种代理，猜密码的人每次换个假 IP 就绕过了次数限制。
+// 两个都记，代理设的那个总是真的，换假 IP 也没用
+func clientIPs(r *http.Request) []string {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
 		host = r.RemoteAddr
 	}
-	if ip := net.ParseIP(host); ip != nil && (ip.IsLoopback() || ip.IsPrivate()) {
-		if v := strings.TrimSpace(r.Header.Get("X-Real-IP")); net.ParseIP(v) != nil {
-			return v
-		}
-		if f := r.Header.Get("X-Forwarded-For"); f != "" {
-			parts := strings.Split(f, ",")
-			if v := strings.TrimSpace(parts[len(parts)-1]); net.ParseIP(v) != nil {
-				return v
-			}
+	ip := net.ParseIP(host)
+	if ip == nil || !(ip.IsLoopback() || ip.IsPrivate()) {
+		return []string{host}
+	}
+	var ips []string
+	add := func(v string) {
+		v = strings.TrimSpace(v)
+		if p := net.ParseIP(v); p != nil && !slices.Contains(ips, p.String()) {
+			ips = append(ips, p.String())
 		}
 	}
-	return host
+	if f := r.Header.Values("X-Forwarded-For"); len(f) > 0 {
+		parts := strings.Split(f[len(f)-1], ",")
+		add(parts[len(parts)-1])
+	}
+	add(r.Header.Get("X-Real-IP"))
+	if len(ips) == 0 {
+		return []string{host}
+	}
+	return ips
 }

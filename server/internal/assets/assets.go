@@ -24,6 +24,7 @@ type Service struct {
 	clipModel  func() string                             // 用哪个模型的 CLIP 向量比照片像不像（连拍整理），见 SetSearch；换档位后跟着变
 	hiddenKick chan struct{}                             // 让 RunHiddenSync 马上做一次
 	tusStore   *hashingStore                             // 分片上传的存储，收的时候顺便算校验值，见 tushash.go
+	tusDir     string                                    // 没传完的上传放在这里，算还要占多少磁盘用（见 reservedBytes）
 }
 
 // NewExifPool 创建读元数据用的 exiftool 进程池，参数和 readExif 的要求一致。

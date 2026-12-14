@@ -131,14 +131,35 @@ func (s *Service) status(w http.ResponseWriter, r *http.Request) {
 }
 
 // mdnsName：GET /api/net/mdns?ip=192.168.1.20，回答 {"name": "wanmory.local"}。Docker 里单独跑的 mdns 小服务
-// 隔一会儿问一次，顺便报上它（主机网络）看到的局域网 IP。不用登录，所以只收局域网地址（10.x、172.16-31.x、192.168.x）
+// 隔一会儿问一次，顺便报上它（主机网络）看到的局域网 IP。小服务登录不了，所以不用登录，但只回答直接从本机、
+// 局域网、Docker 内部网络连过来的请求：外网来的（直接连的公网地址，或经过反向代理、带着 X-Forwarded-For 这些的）
+// 回答 404，免得外面的人改掉设置页显示的局域网网址。报上来的 IP 也只收局域网地址（10.x、172.16-31.x、192.168.x）
 func (s *Service) mdnsName(w http.ResponseWriter, r *http.Request) {
+	if !fromInside(r) {
+		http.NotFound(w, r)
+		return
+	}
 	if ip := net.ParseIP(r.URL.Query().Get("ip")); ip != nil && ip.To4() != nil && ip.IsPrivate() {
 		s.mu.Lock()
 		s.reportedIP, s.reportedAt = ip.To4().String(), time.Now()
 		s.mu.Unlock()
 	}
 	httpx.JSON(w, http.StatusOK, map[string]string{"name": s.Domain()})
+}
+
+// fromInside 请求是不是直接从本机、局域网连过来的（没经过反向代理）
+func fromInside(r *http.Request) bool {
+	for _, h := range []string{"X-Forwarded-For", "X-Real-IP", "Forwarded"} {
+		if r.Header.Get(h) != "" {
+			return false
+		}
+	}
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		host = r.RemoteAddr
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && (ip.IsLoopback() || ip.IsPrivate())
 }
 
 var label = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)

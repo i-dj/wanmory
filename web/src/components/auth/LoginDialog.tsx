@@ -3,6 +3,7 @@ import { type FormEvent, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import Logo from '@/components/layout/Logo'
 import TextField from '@/components/ui/TextField'
+import SSOButton from '@/components/auth/SSOButton'
 import TotpStep from '@/components/auth/TotpStep'
 import { login, type User } from '@/lib/api'
 import { cx } from '@/lib/cx'
@@ -15,9 +16,11 @@ import { tx } from '@/i18n/rich'
 // Esc、点外面、右上角 × 关闭。登录好了交给 onSignedIn（AuthGate 会重新加载当前页面，停在原来的地方）。
 // 访客模式关着、第一次建管理员时还是整页的 LoginPage
 export default function LoginDialog({
+  sso,
   onSignedIn,
   onClose,
 }: {
+  sso?: boolean // 开着用 YesNAS 登录：顶上多一个「用 NAS 账号登录」
   onSignedIn: (user: User) => void
   onClose: () => void
 }) {
@@ -121,6 +124,7 @@ export default function LoginDialog({
             </div>
           </div>
 
+          {sso && <SSOButton className="relative mt-8" />}
           <TextField
             label={t('名字')}
             value={name}
@@ -132,7 +136,7 @@ export default function LoginDialog({
             autoFocus
             autoComplete="username"
             maxLength={20}
-            className="relative mt-8"
+            className={cx('relative', !sso && 'mt-8')}
           />
           <TextField
             label={t('密码')}

@@ -56,8 +56,11 @@ type Person struct {
 func coverFace(u string) string {
 	return `(SELECT f2.id FROM faces f2 JOIN assets a2 ON a2.id = f2.asset_id
 	WHERE f2.person_id = p.id AND ` + visibleTo("a2", u) + `
-	ORDER BY f2.good DESC,
-		f2.score
+	ORDER BY f2.good DESC, ` + faceScore + ` DESC LIMIT 1)`
+}
+
+// faceScore 是 faces f2 这张脸当封面好不好（越大越好），见 coverFace
+const faceScore = `(f2.score
 		* LEAST(ln(GREATEST(f2.blur, 1)) / ln(1500), 1)
 		* GREATEST(0.05, 1 - abs(f2.yaw) / 0.35)
 		* LEAST(f2.box_w / 0.25, 1)
@@ -65,9 +68,7 @@ func coverFace(u string) string {
 			AND f2.box_y >= 0.5 * f2.box_h AND f2.box_y + 2 * f2.box_h <= 1 THEN 1 ELSE 0.7 END
 		* CASE WHEN EXISTS (SELECT 1 FROM faces f3 WHERE f3.asset_id = f2.asset_id AND f3.id <> f2.id
 			AND f3.box_w > 0.4 * f2.box_w
-			AND abs((f3.box_x + f3.box_w / 2) - (f2.box_x + f2.box_w / 2)) < 1.4 * f2.box_w) THEN 0.5 ELSE 1 END
-		DESC LIMIT 1)`
-}
+			AND abs((f3.box_x + f3.box_w / 2) - (f2.box_x + f2.box_w / 2)) < 1.4 * f2.box_w) THEN 0.5 ELSE 1 END)`
 
 // visibleTo 是「照片 a 看的人 u 看得到」：没删除，而且没隐藏、或者是他自己隐藏的。
 // 人物是全家共用的（名字、合并大家都看得到），但照片数、封面、人物页按各人看得到的照片算：
@@ -100,14 +101,17 @@ func (s *Service) Routes(mux *http.ServeMux) {
 
 // listPeople：GET /api/people，起了名字的在前，其他按照片多少排
 func (s *Service) listPeople(w http.ResponseWriter, r *http.Request) {
+	// 看得到的脸先挑出来、每张打一次分，再按人数数、挑封面（以前每个人单独再查一遍自己的脸挑封面，人脸多了很慢）
 	rows, err := s.db.QueryContext(r.Context(), `
-		SELECT p.id, p.name, p.birthday, p.created_at,
-		       count(f.id), count(DISTINCT f.asset_id), `+coverFace(`$1`)+`
-		FROM people p
-		JOIN faces f ON f.person_id = p.id
-		JOIN assets a ON a.id = f.asset_id AND `+visibleTo("a", `$1`)+`
-		GROUP BY p.id
-		ORDER BY p.name = '', count(DISTINCT f.asset_id) DESC, p.created_at`, auth.UserID(r.Context()))
+		WITH vf AS (
+			SELECT f2.id, f2.person_id, f2.asset_id, f2.good, `+faceScore+` AS score
+			FROM faces f2 JOIN assets a ON a.id = f2.asset_id AND `+visibleTo("a", `$1`)+`
+			WHERE f2.person_id IS NOT NULL),
+		agg AS (SELECT person_id, count(*) AS faces, count(DISTINCT asset_id) AS assets FROM vf GROUP BY person_id),
+		best AS (SELECT DISTINCT ON (person_id) person_id, id FROM vf ORDER BY person_id, good DESC, score DESC)
+		SELECT p.id, p.name, p.birthday, p.created_at, agg.faces, agg.assets, best.id
+		FROM people p JOIN agg ON agg.person_id = p.id JOIN best ON best.person_id = p.id
+		ORDER BY p.name = '', agg.assets DESC, p.created_at`, auth.UserID(r.Context()))
 	if err != nil {
 		httpx.InternalError(w, err)
 		return
@@ -194,7 +198,11 @@ type Status struct {
 }
 
 func (s *Service) status(w http.ResponseWriter, r *http.Request) {
-	st := Status{AI: s.ai.URL(), Healthy: s.healthy.Load(), Model: s.Model()}
+	st := Status{Healthy: s.healthy.Load()}
+	// AI 服务的地址（内网地址、端口）和用的模型只给登录的人看，访客只看进度
+	if auth.UserID(r.Context()) != uuid.Nil {
+		st.AI, st.Model = s.ai.URL(), s.Model()
+	}
 	err := s.db.QueryRowContext(r.Context(), `
 		SELECT
 		  (SELECT count(*) FROM jobs j JOIN assets a ON a.id = j.asset_id AND a.deleted_at IS NULL

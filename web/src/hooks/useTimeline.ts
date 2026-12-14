@@ -6,7 +6,7 @@ import { type Asset, assetChanges, type Filter, kindOf, listAssets } from '@/lib
 import { getCurrentUserId } from '@/lib/session'
 
 const PAGE_SIZE = 200
-const JUMP_PAGE_SIZE = 1000 // 拖时间线跳到很后面时，一次多拿一些，少来回几趟
+const JUMP_PAGE_SIZE = 5000 // 拖时间线跳到很后面时，一次多拿一些，少来回几趟（十万张跳到最早要 20 趟）
 const RECENT_WINDOW_MS = 30 * 24 * 3600 * 1000 // 和后端的 RecentWindow 一致
 
 // comparator 和后端排序一致：按排序时间新的在前，时间相同按 ID 倒序。

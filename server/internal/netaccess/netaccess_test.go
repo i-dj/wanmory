@@ -1,6 +1,7 @@
 package netaccess
 
 import (
+	"net/http"
 	"net/http/httptest"
 	"testing"
 	"time"
@@ -27,7 +28,22 @@ func TestCheckDomain(t *testing.T) {
 func TestReportedIP(t *testing.T) {
 	s := &Service{docker: true, domain: DefaultDomain, httpPort: "8080"}
 	ask := func(ip string) {
-		s.mdnsName(httptest.NewRecorder(), httptest.NewRequest("GET", "/api/net/mdns?ip="+ip, nil))
+		r := httptest.NewRequest("GET", "/api/net/mdns?ip="+ip, nil)
+		r.RemoteAddr = "172.17.0.1:40000" // Docker 内部网络
+		s.mdnsName(httptest.NewRecorder(), r)
+	}
+	// 外网来的（公网地址直接连、经过反向代理的）不理
+	for _, req := range []func(*http.Request){
+		func(r *http.Request) { r.RemoteAddr = "203.0.113.9:5555" },
+		func(r *http.Request) { r.RemoteAddr = "127.0.0.1:5555"; r.Header.Set("X-Forwarded-For", "203.0.113.9") },
+	} {
+		r := httptest.NewRequest("GET", "/api/net/mdns?ip=192.168.1.99", nil)
+		req(r)
+		rec := httptest.NewRecorder()
+		s.mdnsName(rec, r)
+		if rec.Code != http.StatusNotFound || s.lanIP() != "" {
+			t.Fatalf("外网来的请求不该理：%d %q", rec.Code, s.lanIP())
+		}
 	}
 	ask("8.8.8.8") // 公网地址不收
 	if got := s.lanIP(); got != "" {

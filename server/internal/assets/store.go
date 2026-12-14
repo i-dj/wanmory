@@ -186,6 +186,16 @@ func (s *Store) FindByChecksum(ctx context.Context, sum []byte) (*Asset, error) 
 		`SELECT `+assetColumns+` FROM assets WHERE checksum = $1 AND deleted_at IS NULL LIMIT 1`, sum))
 }
 
+// FindByChecksumFor 和 FindByChecksum 一样，但只找 user 本来就看得到（也没被别人隐藏）的照片，上传查重用。
+// 别人私有的同一张照片不算重复：不然传一张就能拿到别人那张的说明、位置、人物，还会被自动分享过来，
+// 也等于能试出「家里有没有人存了这张」。这时另存一份，归上传的人
+func (s *Store) FindByChecksumFor(ctx context.Context, sum []byte, user uuid.UUID) (*Asset, error) {
+	return scanAsset(s.db.QueryRowContext(ctx, `
+		SELECT `+assetColumns+` FROM assets
+		WHERE checksum = $1 AND deleted_at IS NULL AND (NOT hidden OR hidden_by = $2) AND `+db.Visible("assets", "$2")+`
+		ORDER BY uploaded_by = $2 DESC NULLS LAST LIMIT 1`, sum, user))
+}
+
 // Cursor 指向时间线上的一个位置：照片按 (排序时间, ID) 倒序排列，下一页从这个位置之后开始。
 // 用位置而不是页码：上传过程中新照片插到前面时，后面的页不会错位重复或漏掉。
 type Cursor struct {
@@ -674,10 +684,11 @@ func (s *Store) DateCounts(ctx context.Context, f Filter, unit DateUnit, tz stri
 
 // ChangedSince 返回 since 之后新增或变化过的照片（入库、读完元数据、生成缩略图、隐藏、删除都会更新 updated_at），
 // 网页用它增量刷新已经加载的照片，不用每次重新拉整个列表。隐藏和删除了的也返回，网页据此把它们从列表里拿掉。
-// album 不为空时只返回这个相册里的。
+// album 不为空时只返回这个相册里的。只给看的人看得到的照片（db.Visible）；别人隐藏的、访客看到的删除了的
+// 只给 ID 和「隐藏了」，网页据此拿掉，不带拍摄时间、地点这些内容。
 func (s *Store) ChangedSince(ctx context.Context, user uuid.UUID, since time.Time, album *uuid.UUID, limit int) ([]*Asset, error) {
-	args := []any{since, limit}
-	query := `SELECT ` + assetColumns + ` FROM assets WHERE updated_at > $1`
+	args := []any{since, limit, user}
+	query := `SELECT ` + assetColumns + ` FROM assets WHERE updated_at > $1 AND ` + db.Visible("assets", "$3")
 	if album != nil {
 		f := Filter{Album: album, User: user}
 		if err := s.resolve(ctx, &f); err != nil {
@@ -693,7 +704,17 @@ func (s *Store) ChangedSince(ctx context.Context, user uuid.UUID, since time.Tim
 			query += ` AND ` + fmt.Sprintf(albumCondition, len(args))
 		}
 	}
-	return s.query(ctx, query+` ORDER BY updated_at LIMIT $2`, args...)
+	list, err := s.query(ctx, query+` ORDER BY updated_at LIMIT $2`, args...)
+	if err != nil {
+		return nil, err
+	}
+	for i, a := range list {
+		hiddenFromMe := a.Hidden && (a.HiddenBy == nil || *a.HiddenBy != user)
+		if hiddenFromMe || (a.DeletedAt != nil && user == uuid.Nil) {
+			list[i] = &Asset{ID: a.ID, Hidden: true}
+		}
+	}
+	return list, nil
 }
 
 // Now 返回数据库的当前时间。增量刷新用数据库时间做基准，不受服务器和数据库时钟差影响。

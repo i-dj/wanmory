@@ -12,6 +12,8 @@ import AISettings from '@/components/settings/AISettings'
 import PerformanceSettings from '@/components/settings/PerformanceSettings'
 import StorageSettings from '@/components/settings/StorageSettings'
 import SystemUpdate from '@/components/settings/SystemUpdate'
+import SSOSettings from '@/components/settings/SSOSettings'
+import { useCurrentUser } from '@/lib/session'
 import { askConfirm } from '@/lib/dialog'
 import { cx } from '@/lib/cx'
 import SettingsCard from '@/components/settings/SettingsCard'
@@ -19,6 +21,7 @@ import { AccessAddressDialog, AccessLinks } from '@/components/settings/AccessAd
 import { t } from '@/i18n'
 
 export default function SettingsPage() {
+  const { user } = useCurrentUser()
   const [items, setItems] = useState<SettingItem[] | null>(null)
   const [error, setError] = useState('')
   const [itemErrors, setItemErrors] = useState<Record<string, string>>({}) // 恢复默认失败时写在那一块的底栏
@@ -108,6 +111,7 @@ export default function SettingsPage() {
             }
           />
         ))}
+        {user.is_admin && <SSOSettings />}
         <StorageSettings />
         <SystemUpdate />
       </div>

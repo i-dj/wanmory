@@ -34,6 +34,7 @@ func (s *Service) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/auth/login", s.login)
 	mux.HandleFunc("POST /api/auth/logout", s.logout)
 	s.totpRoutes(mux) // 两步验证：登录的第二步、开启、关掉（totp_login.go）
+	s.ssoRoutes(mux)  // 用 YesNAS 登录（单点登录，sso.go）
 	mux.HandleFunc("PUT /api/auth/password", s.changePassword)
 	mux.HandleFunc("PUT /api/auth/avatar", s.setAvatar)
 	mux.HandleFunc("PUT /api/auth/avatar/image", s.uploadAvatar)
@@ -49,12 +50,15 @@ func (s *Service) Routes(mux *http.ServeMux) {
 
 // public 是不用登录也能访问的接口
 var public = map[string]bool{
-	"/api/health":          true,
-	"/api/auth/state":      true,
-	"/api/version":         true, // 菜单顶上显示版本号
-	"/api/auth/setup":      true,
-	"/api/auth/login":      true,
-	"/api/auth/login/totp": true, // 登录的第二步（两步验证），带着第一步给的票
+	"/api/health":            true,
+	"/api/auth/state":        true,
+	"/api/version":           true, // 菜单顶上显示版本号
+	"/api/auth/setup":        true,
+	"/api/auth/login":        true,
+	"/api/auth/login/totp":   true, // 登录的第二步（两步验证），带着第一步给的票
+	"/api/auth/sso/start":    true, // 跳去 YesNAS 登录
+	"/api/auth/sso/callback": true, // YesNAS 登录完跳回来
+	"/api/auth/sso/link":     true, // 同名账号输万象密码确认绑定，带着回调给的票
 }
 
 // AddPublic 加几个不用登录也能用的接口（别的包的，例如下载 HTTPS 的 CA 证书）。启动时调，之后不再改
@@ -66,11 +70,12 @@ func AddPublic(paths ...string) {
 
 // guestPaths 是访客（没登录、访客模式开着）能读的接口，只有 GET。读服务器目录、设置、AI 服务、相册的私有设置、
 // 「最近删除」都不在里面；改东西的接口一个都不给（回答 403「访客只能浏览」）。
-// 访客在别的地方和「谁都不是」一样：看不到任何人隐藏的照片、私有相册，只给部分成员看的共享相册也看不到
+// 访客在别的地方和「谁都不是」一样：看不到任何人隐藏的照片、私有相册，只给部分成员看的共享相册也看不到。
+// 成员名单（/api/users：名字、谁是管理员）也不给访客
 var guestPaths = []string{
 	"/api/assets", "/api/assets/changes", "/api/assets/dates", "/api/assets/points", "/api/assets/stats",
 	"/api/assets/summary", "/api/albums", "/api/albums/values", "/api/people", "/api/faces/status",
-	"/api/search/options", "/api/users",
+	"/api/search/options",
 }
 
 // guestPrefixes 是带 ID 的：照片的缩略图、预览、原图、详情，人物页，人脸小图
@@ -179,6 +184,7 @@ func (s *Service) state(w http.ResponseWriter, r *http.Request) {
 	}
 	httpx.JSON(w, http.StatusOK, map[string]any{
 		"setup_needed": need, "user": UserFrom(r.Context()), "guest": !need && s.guestOn(r.Context()),
+		"sso": s.ssoStatus(r.Context()), // 单点登录：{enabled, auto}，登录页用
 	})
 }
 
@@ -231,8 +237,8 @@ func (s *Service) startSession(w http.ResponseWriter, r *http.Request, name, pas
 		ttl = shortTTL
 	}
 	// 输错太多次的 IP、名字先不让试（见 limit.go），同时算密码哈希的个数有上限
-	ip := clientIP(r)
-	if wait, blocked := logins.blocked(ip, name); blocked {
+	ips := clientIPs(r)
+	if wait, blocked := logins.blocked(ips, name); blocked {
 		w.Header().Set("Retry-After", strconv.Itoa(int(wait.Seconds())+1))
 		httpx.Error(w, http.StatusTooManyRequests, waitMessage(wait))
 		return
@@ -241,7 +247,7 @@ func (s *Service) startSession(w http.ResponseWriter, r *http.Request, name, pas
 	u, token, err := s.Login(r.Context(), name, password, ttl)
 	<-hashSlots
 	if errors.Is(err, ErrBadLogin) {
-		logins.fail(ip, name)
+		logins.fail(ips, name)
 		s.noteLogin(r.Context(), r, name, false)
 	}
 	if s.fail(w, err) {
@@ -263,7 +269,7 @@ func (s *Service) startSession(w http.ResponseWriter, r *http.Request, name, pas
 		httpx.JSON(w, http.StatusOK, map[string]any{"totp_required": true, "ticket": ticket})
 		return
 	}
-	logins.succeed(ip, name)
+	logins.succeed(ips, name)
 	s.noteLogin(r.Context(), r, u.Name, true)
 	s.issueCookie(w, r, token, remember)
 	httpx.JSON(w, http.StatusOK, loginResponse(u, token, bearer))

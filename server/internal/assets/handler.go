@@ -84,7 +84,7 @@ const changeOverlap = 5 * time.Second
 // 返回 {items, next_cursor, server_time}；next_cursor 为空表示没有更多了，
 // server_time 给之后的 GET /api/assets/changes?since=... 用。
 func (s *Service) list(w http.ResponseWriter, r *http.Request) {
-	limit := queryInt(r, "limit", 200, 1, 1000)
+	limit := queryInt(r, "limit", 200, 1, 5000) // 拖时间线跳到很早的时候一次拿 5000 张，少来回几趟
 	f, err := ParseFilter(r.URL.Query())
 	if err != nil {
 		httpx.Error(w, http.StatusBadRequest, err.Error())

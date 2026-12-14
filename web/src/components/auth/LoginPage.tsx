@@ -1,21 +1,46 @@
 import { Eye, EyeOff } from 'lucide-react'
 import { type FormEvent, useState } from 'react'
 import Logo from '@/components/layout/Logo'
+import SSOButton from '@/components/auth/SSOButton'
 import TotpStep from '@/components/auth/TotpStep'
-import { login, setupAdmin, type User } from '@/lib/api'
+import { login, setupAdmin, ssoLink, type User } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { t, brandTracking } from '@/i18n'
 import { tx } from '@/i18n/rich'
 
 // LoginPage 是登录页，也是第一次打开时建管理员的页面（setup）。布局参考 Dribbble 的登录页：
 // 左边一大块圆角的渐变画面（窄屏不显示），右边居中一个简洁的表单：大标题、带标签的输入框、黑色胶囊按钮
-export default function LoginPage({ setup, onSignedIn }: { setup: boolean; onSignedIn: (user: User) => void }) {
+// 从 YesNAS 登录回来时地址上带的：sso_error 是没登录成功的原因；sso_link、sso_name 是万象里有同名成员，要输一次他的密码确认绑定。
+// 读完就从地址栏上去掉，刷新页面不会再显示
+function readSSOParams() {
+  const q = new URLSearchParams(location.search)
+  const out = { error: q.get('sso_error') ?? '', link: q.get('sso_link') ?? '', name: q.get('sso_name') ?? '' }
+  if (out.error || out.link) {
+    for (const k of ['sso_error', 'sso_link', 'sso_name']) q.delete(k)
+    const rest = q.toString()
+    history.replaceState(null, '', location.pathname + (rest ? `?${rest}` : '') + location.hash)
+  }
+  return out
+}
+
+export default function LoginPage({
+  setup,
+  sso,
+  onSignedIn,
+}: {
+  setup: boolean
+  sso?: boolean // 开着用 YesNAS 登录（单点登录）：表单上面多一个「用 NAS 账号登录」
+  onSignedIn: (user: User) => void
+}) {
+  const [ssoParams] = useState(readSSOParams)
   const [name, setName] = useState('')
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
   const [show, setShow] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  const [error, setError] = useState(
+    ssoParams.error ? t('用 NAS 账号登录没有成功：{reason}', { reason: ssoParams.error }) : '',
+  )
   const [ticket, setTicket] = useState<string | null>(null) // 开着两步验证：密码对了以后的登录票，接着要验证码
 
   const submit = async (e: FormEvent) => {
@@ -44,7 +69,9 @@ export default function LoginPage({ setup, onSignedIn }: { setup: boolean; onSig
     <div className="flex min-h-screen bg-page">
       <ArtPanel />
       <main className="flex flex-1 items-center justify-center px-6 py-12">
-        {ticket ? (
+        {ssoParams.link ? (
+          <LinkStep ticket={ssoParams.link} name={ssoParams.name} />
+        ) : ticket ? (
           <div className="w-full max-w-[380px]">
             <TotpStep
               ticket={ticket}
@@ -70,7 +97,9 @@ export default function LoginPage({ setup, onSignedIn }: { setup: boolean; onSig
                 : t('用你的名字和密码登录，每个人各自一个账号。')}
             </p>
 
-            <div className="mt-8 space-y-5">
+            {sso && !setup && <SSOButton className="mt-8" />}
+
+            <div className={cx('space-y-5', !(sso && !setup) && 'mt-8')}>
               <Field label={t('名字')}>
                 <input
                   value={name}
@@ -137,6 +166,58 @@ export default function LoginPage({ setup, onSignedIn }: { setup: boolean; onSig
         )}
       </main>
     </div>
+  )
+}
+
+// LinkStep：用 NAS 账号登录时，万象里已经有同名的成员（以前用密码登录的那个账号）。输一次他的万象密码确认是本人，
+// 以后这个 NAS 账号就直接登进这个账号；不是本人的话，请管理员改名字
+function LinkStep({ ticket, name }: { ticket: string; name: string }) {
+  const [password, setPassword] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    setBusy(true)
+    setError('')
+    try {
+      const { next } = await ssoLink(ticket, password)
+      location.assign(next || '/') // 整页重新加载，带着新的登录状态
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err))
+      setBusy(false)
+    }
+  }
+  return (
+    <form onSubmit={submit} className="w-full max-w-[380px]">
+      <h1 className="text-[28px] leading-tight font-bold tracking-tight">{t('确认是你的账号')}</h1>
+      <p className="mt-2 text-body text-muted">
+        {t('万象里已经有叫「{name}」的账号。输入它的万象密码，以后用 NAS 账号就能直接登录它。', { name })}
+      </p>
+      <div className="mt-8">
+        <Field label={t('「{name}」的万象密码', { name })}>
+          <input
+            type="password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            autoFocus
+            autoComplete="current-password"
+            required
+            className={inputClass}
+          />
+        </Field>
+      </div>
+      {error && <p className="mt-4 text-body text-danger">{error}</p>}
+      <button
+        type="submit"
+        disabled={busy}
+        className="mt-8 h-12 w-full cursor-pointer rounded-full bg-fg text-body font-semibold text-page transition hover:bg-fg/85 active:scale-[0.99] disabled:cursor-default disabled:opacity-60"
+      >
+        {busy ? t('正在登录…') : t('确认并登录')}
+      </button>
+      <p className="mt-6 text-center text-caption text-muted">
+        {t('不是你的账号？请管理员在「系统设置 → 成员」里改一下名字，再用 NAS 账号登录。')}
+      </p>
+    </form>
   )
 }
 

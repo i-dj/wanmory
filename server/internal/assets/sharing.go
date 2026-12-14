@@ -23,12 +23,12 @@ func (s *Store) CanSee(ctx context.Context, a *Asset, user uuid.UUID) (bool, err
 	return seen[a.ID], err
 }
 
-// visibleOnly 去掉 ids 里现在登录的人看不到的
+// visibleOnly 去掉 ids 里现在登录的人看不到的：别人没分享给自己的、别人隐藏的（和按 ID 打开一张时一样，见 loadAsset）
 func (s *Service) visibleOnly(ctx context.Context, ids []uuid.UUID) ([]uuid.UUID, error) {
 	if len(ids) == 0 {
 		return ids, nil
 	}
-	seen, err := s.store.VisibleIDs(ctx, ids, auth.UserID(ctx))
+	seen, err := s.store.visibleUnhiddenIDs(ctx, ids, auth.UserID(ctx))
 	if err != nil {
 		return nil, err
 	}
@@ -52,6 +52,25 @@ func (s *Store) IsAvatar(ctx context.Context, id uuid.UUID) (bool, error) {
 func (s *Store) VisibleIDs(ctx context.Context, ids []uuid.UUID, user uuid.UUID) (map[uuid.UUID]bool, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT id FROM assets WHERE id = ANY($1::uuid[]) AND `+
 		db.Visible("assets", "$2"), uuidStrings(ids), user)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	seen := map[uuid.UUID]bool{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		seen[id] = true
+	}
+	return seen, rows.Err()
+}
+
+// visibleUnhiddenIDs 和 VisibleIDs 一样，再去掉别人隐藏的
+func (s *Store) visibleUnhiddenIDs(ctx context.Context, ids []uuid.UUID, user uuid.UUID) (map[uuid.UUID]bool, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT id FROM assets WHERE id = ANY($1::uuid[])
+		AND (NOT hidden OR hidden_by = $2) AND `+db.Visible("assets", "$2"), uuidStrings(ids), user)
 	if err != nil {
 		return nil, err
 	}

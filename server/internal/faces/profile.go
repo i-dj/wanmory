@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"math"
 	"net/http"
 	"time"
 
@@ -89,9 +90,17 @@ func (s *Service) profile(w http.ResponseWriter, r *http.Request) {
 			httpx.InternalError(w, err)
 			return
 		}
-		m.Landmarks = landmarks
+		// 数字留够用的位数（脸的位置 4 位小数，在预览图上不到 0.2 像素；坐标 5 位约 1 米）：
+		// 一个人上万张照片时，回答能小一半多
+		m.Landmarks = roundLandmarks(landmarks)
+		for i := range m.Box {
+			m.Box[i] = round(m.Box[i], 4)
+		}
+		m.Quality = round(m.Quality, 3)
+		m.Taken = m.Taken.Truncate(time.Second)
 		if lat.Valid && lon.Valid && (lat.Float64 != 0 || lon.Float64 != 0) {
-			m.Lat, m.Lon = &lat.Float64, &lon.Float64
+			la, lo := round(lat.Float64, 5), round(lon.Float64, 5)
+			m.Lat, m.Lon = &la, &lo
 		}
 		p.Moments = append(p.Moments, m)
 	}
@@ -135,4 +144,28 @@ func (s *Service) companions(r *http.Request, id uuid.UUID) ([]Companion, error)
 		return nil, err
 	}
 	return list, nil
+}
+
+// round 留 n 位小数
+func round(x float64, n int) float64 {
+	p := math.Pow10(n)
+	return math.Round(x*p) / p
+}
+
+// roundLandmarks 把关键点（[[x, y], ...]，占宽高的比例）留 4 位小数；格式不认识的原样给
+func roundLandmarks(raw []byte) json.RawMessage {
+	var pts [][]float64
+	if len(raw) == 0 || json.Unmarshal(raw, &pts) != nil {
+		return raw
+	}
+	for _, p := range pts {
+		for i := range p {
+			p[i] = round(p[i], 4)
+		}
+	}
+	out, err := json.Marshal(pts)
+	if err != nil {
+		return raw
+	}
+	return out
 }

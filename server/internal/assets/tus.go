@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/google/uuid"
 	"github.com/tus/tusd/v2/pkg/filestore"
@@ -63,6 +64,7 @@ func (s *Service) UploadHandler(dir string) (http.Handler, error) {
 	// 包一层：收分片时顺便算校验值，传完入库不用再读一遍文件（见 tushash.go）
 	s.tusStore = newHashingStore(filestore.New(dir))
 	s.tusStore.UseIn(composer)
+	s.tusDir = dir
 	// 内存锁：只有一个后端进程，用不着文件锁。新请求（例如暂停后继续的 HEAD）来的时候，
 	// 内存锁会让还占着锁的旧请求马上停下，不用等它超时
 	memorylocker.New().UseIn(composer)
@@ -73,6 +75,8 @@ func (s *Service) UploadHandler(dir string) (http.Handler, error) {
 		StoreComposer:           composer,
 		RespectForwardedHeaders: true, // 在反向代理（HTTPS）后面时生成正确的上传地址
 		DisableDownload:         true,
+		// 拼接（Upload-Concat）网页和手机都用不到，而且 tusd 拼接时按请求里给的 ID 读别的上传，ID 里带 ../ 能读到目录外面
+		DisableConcatenation: true,
 		// 默认允许任何网站跨域上传；网页和接口是同一个地址，不需要跨域
 		Cors:                      &tusd.CorsConfig{Disable: true},
 		Logger:                    slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn})),
@@ -133,15 +137,57 @@ func (s *Service) checkUpload(hook tusd.HookEvent) (tusd.HTTPResponse, tusd.File
 		return tusd.HTTPResponse{}, tusd.FileInfoChanges{},
 			tusd.NewError("ERR_MISSING_FILENAME", "上传时要在 Upload-Metadata 里带上 filename", http.StatusBadRequest)
 	}
+	if len(name) > maxFileNameBytes || strings.ContainsFunc(name, unicode.IsControl) {
+		return tusd.HTTPResponse{}, tusd.FileInfoChanges{},
+			tusd.NewError("ERR_BAD_FILENAME", "文件名太长或者带了控制字符", http.StatusBadRequest)
+	}
 	if _, err := kindOf(name); err != nil {
 		return tusd.HTTPResponse{}, tusd.FileInfoChanges{},
 			tusd.NewError("ERR_UNSUPPORTED_TYPE", err.Error(), http.StatusUnsupportedMediaType)
 	}
-	if !hook.Upload.SizeIsDeferred && !s.roomFor(hook.Context, hook.Upload.Size) {
+	// 先说好多大才能开始传（不接受「长度后定」），这样才算得出磁盘放不放得下
+	if hook.Upload.SizeIsDeferred {
+		return tusd.HTTPResponse{}, tusd.FileInfoChanges{},
+			tusd.NewError("ERR_LENGTH_REQUIRED", "上传时要带 Upload-Length", http.StatusBadRequest)
+	}
+	if !s.roomFor(hook.Context, hook.Upload.Size+s.reservedBytes()) {
 		return tusd.HTTPResponse{}, tusd.FileInfoChanges{},
 			tusd.NewError("ERR_DISK_FULL", "服务器的磁盘空间不够了", http.StatusInsufficientStorage)
 	}
 	return tusd.HTTPResponse{}, tusd.FileInfoChanges{}, nil
+}
+
+// maxFileNameBytes 文件名最长多少字节（大多数文件系统一个名字最多 255 字节，留点给重名时加的 -1）
+const maxFileNameBytes = 240
+
+// reservedBytes 是正在传、还没传完的上传还要占的空间：一起开始的好几个大文件每个单看都放得下，
+// 加起来可能就塞满磁盘了，所以新的上传要把它们也算上
+func (s *Service) reservedBytes() int64 {
+	if s.tusDir == "" {
+		return 0
+	}
+	infos, _ := filepath.Glob(filepath.Join(s.tusDir, "*.info"))
+	var total int64
+	for _, info := range infos {
+		data, err := os.ReadFile(info)
+		if err != nil {
+			continue
+		}
+		var u struct{ Size int64 }
+		if json.Unmarshal(data, &u) != nil || u.Size <= 0 {
+			continue
+		}
+		bin := strings.TrimSuffix(info, ".info")
+		if _, err := os.Stat(bin + ".done"); err == nil {
+			continue // 传完入库了
+		}
+		var got int64
+		if st, err := os.Stat(bin); err == nil {
+			got = st.Size()
+		}
+		total += max(u.Size-got, 0)
+	}
+	return total
 }
 
 // roomFor 上传目录所在的磁盘放得下 size 字节，而且放完还剩 keepFreeBytes；查不到磁盘空间时不拦
