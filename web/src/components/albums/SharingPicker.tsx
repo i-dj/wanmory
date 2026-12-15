@@ -121,7 +121,7 @@ function Segment({
       onClick={onClick}
       className={cx(
         'flex items-center justify-center gap-1.5 rounded-control py-1.5 text-body font-medium transition disabled:cursor-not-allowed disabled:opacity-40',
-        checked ? 'bg-surface text-fg shadow-sm ring-1 ring-line' : 'text-muted hover:text-fg',
+        checked ? 'bg-fg/[0.09] text-fg' : 'text-muted hover:text-fg',
       )}
     >
       <Icon className="size-3.5" strokeWidth={2} />

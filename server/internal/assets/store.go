@@ -153,10 +153,10 @@ func parseSigned(s *string) *float64 {
 // Create 插入一张新照片，并填回数据库生成的 ID 和创建时间。
 func (s *Store) Create(ctx context.Context, tx *sql.Tx, a *Asset) error {
 	return tx.QueryRowContext(ctx, `
-		INSERT INTO assets (type, original_path, file_size, file_mtime, checksum, mime_type)
-		VALUES ($1, $2, $3, $4, $5, $6)
+		INSERT INTO assets (type, original_path, file_size, file_mtime, checksum, mime_type, uploaded_by, source_id)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 		RETURNING id, created_at`,
-		a.Type, a.OriginalPath, a.FileSize, a.FileMtime, a.Checksum, a.MimeType,
+		a.Type, a.OriginalPath, a.FileSize, a.FileMtime, a.Checksum, a.MimeType, a.UploadedBy, a.SourceID,
 	).Scan(&a.ID, &a.CreatedAt)
 }
 
@@ -531,6 +531,10 @@ func (f Filter) where(args *[]any) string {
 	if f.NotAlbum != nil {
 		*args = append(*args, *f.NotAlbum)
 		sql += ` AND NOT ` + fmt.Sprintf(albumCondition, len(*args))
+		// 给相册挑照片：放不进这个相册的（别人分享给自己的照片放不进共享相册）不列出来，见 addable
+		*args = append(*args, f.User)
+		sql += fmt.Sprintf(` AND (SELECT %s FROM albums al WHERE al.id = $%d)`,
+			addable("assets", "al", fmt.Sprintf("$%d", len(*args))), len(*args)-1)
 	}
 	if f.Person != nil {
 		*args = append(*args, *f.Person)
@@ -792,8 +796,8 @@ type Patch struct {
 // ErrNotYours 是要隐藏别人传的照片：隐藏的照片别人都看不到，只能隐藏自己传的
 var ErrNotYours = errors.New("只能隐藏自己上传的照片")
 
-// ErrNotYourDelete 是成员要删除（或恢复、永久删除）别人传的照片：只有管理员能删任何人的
-var ErrNotYourDelete = errors.New("只能删除自己上传的内容。如需删除，请联系管理员。")
+// ErrNotYourDelete 是要删除（或恢复、永久删除）别人传的照片：每个人只能删自己的，管理员也一样
+var ErrNotYourDelete = errors.New("只能删除自己上传的内容。")
 
 // othersCount 是 ids 里有几张不是 user 传的
 func (s *Store) othersCount(ctx context.Context, user uuid.UUID, ids []uuid.UUID) (int, error) {

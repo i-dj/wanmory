@@ -757,7 +757,7 @@ func (s *Service) allowed(w http.ResponseWriter, r *http.Request, id uuid.UUID, 
 		httpx.Error(w, http.StatusUnauthorized, "请先登录")
 		return false
 	}
-	return albumResult(w, s.store.CheckAlbum(r.Context(), u.ID, u.IsAdmin, id, manage))
+	return albumResult(w, s.store.CheckAlbum(r.Context(), u.ID, false, id, manage))
 }
 
 // albumPrivacy：GET /api/albums/{id}/privacy，改私有之前要显示的数（见 PrivacyPreview）

@@ -1,4 +1,5 @@
 import { cx } from '@/lib/cx'
+import { withBase } from '@/lib/base'
 
 interface Segment<T extends string> {
   value: T
@@ -46,7 +47,7 @@ export default function Segmented<T extends string>({
         return s.href && !s.disabled ? (
           <a
             key={s.value}
-            href={s.href}
+            href={withBase(s.href)}
             {...props}
             onClick={(e) => {
               e.preventDefault()

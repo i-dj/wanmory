@@ -187,7 +187,7 @@ func (s *Service) reviewBursts(w http.ResponseWriter, r *http.Request) {
 		httpx.InternalError(w, err)
 		return
 	}
-	if u := auth.UserFrom(r.Context()); len(req.Trash) > 0 && !u.IsAdmin {
+	if u := auth.UserFrom(r.Context()); len(req.Trash) > 0 {
 		if n, err := s.store.othersCount(r.Context(), u.ID, req.Trash); err != nil {
 			httpx.InternalError(w, err)
 			return

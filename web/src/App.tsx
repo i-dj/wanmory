@@ -1,6 +1,8 @@
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import AlbumDialog from '@/components/albums/AlbumDialog'
 import Sidebar, { ACCOUNT_PATH, SETTINGS_PATH } from '@/components/layout/Sidebar'
+import { BackContext } from '@/components/layout/PageHeader'
+import { EMBEDDED } from '@/lib/base'
 import { useAlbums } from '@/hooks/useAlbums'
 import { usePeople } from '@/hooks/usePeople'
 import { useFileDrop } from '@/hooks/useFileDrop'
@@ -129,14 +131,60 @@ export default function App() {
 
   // 各页顶上的全局搜索框要用的人物列表和跳转（见 GlobalSearch）
   const searchScope = useMemo(() => ({ people: people ?? [], navigate }), [people, navigate])
+  // 内嵌进 YesNAS：相册、人物、地点这些二级页面收起左边菜单，顶栏左边给「返回」
+  const backTo = EMBEDDED && (!onSettings || page === 'person') ? route.back : undefined // 人物的成长、足迹、合影也算
+  const back = useMemo(() => (backTo ? { to: backTo, go: navigate } : null), [backTo, navigate])
 
   // 直接打开相册地址时，等相册列表加载出来再显示，免得先闪一下图库
   const waiting = (albums === null && path.startsWith('/album/')) || (people === null && path.startsWith('/person/'))
 
+  // 从别的页面回到图库时：浏览器把隐藏期间的图片解码数据丢了，直接显示会一张张慢慢出来。
+  // 先让屏幕里这一屏的图片解码好（最多等 0.45 秒），再把整个图库淡入，看着就是整体柔和地出现
+  const libraryRef = useRef<HTMLDivElement>(null)
+  const libraryShown = !(onSettings || waiting)
+  const wasShown = useRef(libraryShown)
+  useLayoutEffect(() => {
+    const el = libraryRef.current
+    const was = wasShown.current
+    wasShown.current = libraryShown
+    if (!el || !libraryShown || was) return
+    el.style.transition = 'none'
+    el.style.opacity = '0'
+    let alive = true
+    const imgs = [...el.querySelectorAll('img')]
+      .filter((i) => {
+        const r = i.getBoundingClientRect()
+        return r.bottom > 0 && r.top < window.innerHeight + 200
+      })
+      .slice(0, 80)
+    void Promise.race([
+      Promise.all(imgs.map((i) => i.decode().catch(() => undefined))),
+      new Promise((done) => setTimeout(done, 450)),
+    ]).then(() => {
+      if (!alive) return
+      requestAnimationFrame(() => {
+        el.style.transition = 'opacity 260ms ease-out'
+        el.style.opacity = '1'
+        setTimeout(() => {
+          el.style.transition = ''
+          el.style.opacity = ''
+        }, 300)
+      })
+    })
+    return () => {
+      alive = false
+      el.style.transition = ''
+      el.style.opacity = ''
+    }
+  }, [libraryShown])
+
   return (
     <SearchScope.Provider value={searchScope}>
+      <BackContext.Provider value={back}>
       <div className="min-h-screen overflow-x-clip md:flex">
         <Sidebar
+          hidden={!!back}
+          contentRef={mainRef}
           path={
             route.person
               ? PEOPLE_PATH // 在某个人的照片、成长、足迹、合影里时，侧边栏的「人物」亮着
@@ -155,7 +203,14 @@ export default function App() {
         {pageDrop && page !== 'albums' && <DropOverlay />}
         <main ref={mainRef} className="min-w-0 flex-1 px-4 pb-16 md:px-8">
           {/* 照片页一直挂着，只是在设置页、人物页时隐藏：上传队列在里面，切过去也不会中断上传 */}
-          <div hidden={onSettings || waiting}>
+          {/* 隐藏时不用 display:none（浏览器会把里面图片解码好的数据丢掉，回来时一张张重新出来），
+              而是挪到屏幕外、不能点不能聚焦，图片留着，回到图库就和刚离开时一样快 */}
+          <div
+            ref={libraryRef}
+            inert={onSettings || waiting}
+            aria-hidden={onSettings || waiting || undefined}
+            className={onSettings || waiting ? 'pointer-events-none fixed top-0 -left-[300vw] h-dvh w-screen overflow-hidden [contain:layout_paint]' : undefined}
+          >
             <PhotosPage
               route={route}
               albums={albums ?? []}
@@ -208,6 +263,7 @@ export default function App() {
           />
         )}
       </div>
+      </BackContext.Provider>
     </SearchScope.Provider>
   )
 }

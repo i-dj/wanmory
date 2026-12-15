@@ -1,4 +1,4 @@
-import { MapPin, UsersRound } from 'lucide-react'
+import { Clock, MapPin, UsersRound } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
 import GrowthTimelapse from '@/components/people/GrowthTimelapse'
 import PersonHero from '@/components/people/PersonHero'
@@ -17,6 +17,7 @@ import { placeName, useMapsEnabled } from '@/lib/geo'
 import { groupByPlace, type PlaceGroup } from '@/lib/places'
 import { agePath, personName, type PersonTab, placePath, withPath } from '@/lib/views'
 import CoverCard, { ALBUM_GRID, PEOPLE_GRID } from '@/components/ui/CoverCard'
+import EmptyState from '@/components/ui/EmptyState'
 import { cx } from '@/lib/cx'
 import { useLookups } from '@/hooks/useLookups'
 import { t } from '@/i18n'
@@ -108,7 +109,7 @@ function Growth({
   navigate: (to: string) => void
 }) {
   const groups = useMemo(() => groupByAge(moments, person.birthday), [moments, person.birthday])
-  if (groups.length === 0) return <p className="text-body text-muted">{t('还没有这个人有拍摄时间的照片。')}</p>
+  if (groups.length === 0) return <EmptyState icon={Clock} title={t('还没有这个人有拍摄时间的照片')} />
   // 没有拍摄时间的照片算不出当时多大，不放进来（不另外说明，简洁）
   return (
     <>
@@ -163,12 +164,11 @@ function Places({
 
   if (places.length === 0) {
     return (
-      <div className="mt-16 flex flex-col items-center text-center text-muted">
-        <MapPin className="size-12" strokeWidth={1.2} />
-        <p className="mt-3 max-w-md text-body">
-          {t('这个人的照片里还没有带地点的。手机拍照时打开定位，或者在照片信息里添加地点，就会出现在这里。')}
-        </p>
-      </div>
+      <EmptyState
+        icon={MapPin}
+        title={t('这个人的照片里还没有带地点的')}
+        hint={t('手机拍照时打开定位，或者在照片信息里添加地点，就会出现在这里。')}
+      />
     )
   }
   return (
@@ -212,10 +212,7 @@ function Friends({
 }) {
   if (companions.length === 0) {
     return (
-      <div className="mt-16 flex flex-col items-center text-center text-muted">
-        <UsersRound className="size-12" strokeWidth={1.2} />
-        <p className="mt-3 text-body">{t('还没有和别人一起出现的照片。')}</p>
-      </div>
+      <EmptyState icon={UsersRound} title={t('还没有和别人一起出现的照片')} />
     )
   }
   return (

@@ -2,6 +2,7 @@ import { CircleAlert, Info, type LucideIcon, TriangleAlert, X } from 'lucide-rea
 import { useEffect, useSyncExternalStore } from 'react'
 import DialogButton from '@/components/ui/DialogButton'
 import Tooltip from '@/components/ui/Tooltip'
+import { EMBEDDED } from '@/lib/base'
 import { cx } from '@/lib/cx'
 import {
   type AlertTone,
@@ -16,10 +17,10 @@ import {
 } from '@/lib/dialog'
 import { t } from '@/i18n'
 
-const TONES: Record<AlertTone, { icon: LucideIcon; circle: string; bar: string }> = {
-  danger: { icon: CircleAlert, circle: 'bg-danger/15 text-danger', bar: 'bg-danger' },
-  warn: { icon: TriangleAlert, circle: 'bg-warn/15 text-warn', bar: 'bg-warn' },
-  info: { icon: Info, circle: 'bg-accent/15 text-accent', bar: 'bg-accent' },
+const TONES: Record<AlertTone, { icon: LucideIcon; circle: string; bar: string; ink: string }> = {
+  danger: { icon: CircleAlert, circle: 'bg-danger/15 text-danger', bar: 'bg-danger', ink: 'text-danger' },
+  warn: { icon: TriangleAlert, circle: 'bg-warn/15 text-warn', bar: 'bg-warn', ink: 'text-warn' },
+  info: { icon: Info, circle: 'bg-accent/15 text-accent', bar: 'bg-accent', ink: 'text-accent' },
 }
 
 // 左下角的提示：和上传窗口、后台任务面板一样的浅色磨砂（index.css 的 .frost）
@@ -44,7 +45,11 @@ function Notices() {
   return (
     <div
       aria-live="polite"
-      className="fixed inset-x-3 bottom-1 z-50 flex flex-col sm:right-auto sm:left-4 sm:w-95"
+      // 内嵌进 YesNAS 时和 YesNAS 自己的提示一样放在右下角
+      className={cx(
+        'fixed inset-x-3 z-50 flex flex-col sm:w-95',
+        EMBEDDED ? 'bottom-2 sm:right-4 sm:left-auto' : 'bottom-1 sm:right-auto sm:left-4',
+      )}
       data-keep-selection
     >
       {notices.map((n) => (
@@ -55,6 +60,7 @@ function Notices() {
 }
 
 function NoticeCard({ notice }: { notice: Notice }) {
+  if (EMBEDDED) return <HostNoticeCard notice={notice} />
   const { icon: Icon, circle, bar } = TONES[notice.tone]
   // 外面两层是为了离开时收起这一格的高度，上面的卡片顺着滑下来，不是一下子掉下来；卡片之间的间距在里层（pb-2），跟着一起收
   return (
@@ -98,6 +104,50 @@ function NoticeCard({ notice }: { notice: Notice }) {
                   onAnimationEnd={() => dismissNotice(notice.id)}
                 />
               </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// HostNoticeCard：内嵌进 YesNAS 时的提示卡片，照 YesNAS 的提示做（它的 components/Toaster.tsx）：
+// 实心的面板底色、细边框，左边一个小图标（不加圆底），一句话，右边小小的关闭。
+// 没有看得见的倒计时条；倒计时还在（藏起来的那条缩完就关掉，鼠标放上去时停住），和原来一样 5 秒
+function HostNoticeCard({ notice }: { notice: Notice }) {
+  const { icon: Icon, ink, bar } = TONES[notice.tone]
+  return (
+    <div className={cx('notice-slot', notice.leaving && 'notice-slot-leaving')}>
+      <div className="min-h-0">
+        <div className="pb-2.5">
+          <div
+            role="status"
+            className={cx(
+              'notice-card relative overflow-hidden rounded-lg border border-line bg-surface shadow-lg shadow-black/25',
+              notice.leaving && 'notice-leaving',
+            )}
+            onAnimationEnd={(e) => {
+              if (e.animationName.startsWith('notice-out')) removeNotice(notice.id)
+            }}
+          >
+            <div className="flex items-start gap-3 py-3.5 pr-3 pl-4">
+              <Icon className={cx('mt-px size-4.5 shrink-0', ink)} strokeWidth={1.8} />
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-medium">{notice.title}</p>
+                {notice.detail && <p className="mt-0.5 text-[13px] leading-5 text-muted">{notice.detail}</p>}
+              </div>
+              <button
+                type="button"
+                onClick={() => dismissNotice(notice.id)}
+                aria-label={t('关闭')}
+                className="-my-1 flex size-7 shrink-0 items-center justify-center rounded-md text-muted hover:bg-fg/6 hover:text-fg"
+              >
+                <X className="size-3.5" strokeWidth={2} />
+              </button>
+            </div>
+            <div aria-hidden="true" className="h-0 overflow-hidden">
+              <div className={cx('notice-countdown h-px', bar)} onAnimationEnd={() => dismissNotice(notice.id)} />
             </div>
           </div>
         </div>

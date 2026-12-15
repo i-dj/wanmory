@@ -13,6 +13,7 @@ import PerformanceSettings from '@/components/settings/PerformanceSettings'
 import StorageSettings from '@/components/settings/StorageSettings'
 import SystemUpdate from '@/components/settings/SystemUpdate'
 import SSOSettings from '@/components/settings/SSOSettings'
+import SourcesCard from '@/components/settings/SourcesCard'
 import { useCurrentUser } from '@/lib/session'
 import { askConfirm } from '@/lib/dialog'
 import { cx } from '@/lib/cx'
@@ -80,6 +81,7 @@ export default function SettingsPage() {
       <PageHeader title={t('系统设置')} hideTitle center={<HeaderTitle>{t('系统设置')}</HeaderTitle>} />
       <div className="mx-auto mt-8 max-w-[960px] space-y-6 pb-12">
         <AccountSettings />
+        <SourcesCard />
 
         <AISettings />
         <PerformanceSettings />

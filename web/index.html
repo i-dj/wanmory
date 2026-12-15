@@ -2,16 +2,27 @@
 <html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
     <title>Wanmory</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <!-- 样式表和脚本加载完之前就按主题（设置里选的，没选跟随系统）给 <html> 加上 theme-dark、画好背景，
          刷新时不会先白一下再变黑。和 src/lib/theme.ts 的规则一致，颜色和 src/index.css 里的 --color-page 一致 -->
+    <!-- 放在 YesNAS 的框里时（外面是同一个网站的页面）：深浅色跟着 YesNAS（它的 <html data-theme>），底色用 YesNAS 的，
+         不然 YesNAS 是深色、万象自己设的浅色时，刷新会先闪一下白（见 src/lib/theme.ts 的 followHost） -->
     <script>
       try {
-        var t = localStorage.getItem('wanmory.theme')
-        if (t === 'dark' || (t !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches))
-          document.documentElement.classList.add('theme-dark')
+        var h = document.documentElement
+        var host = window.parent !== window ? window.parent.document.documentElement : null
+        if (host && host.hasAttribute('data-theme')) {
+          h.classList.add('embedded')
+          if (host.getAttribute('data-theme') !== 'light') h.classList.add('theme-dark')
+          // 上次 YesNAS 告诉的顶栏高度：第一帧就留对，不然先贴着顶、等它的消息到了再整页往下挪（从别的页面进来时抖一下）
+          var top = parseInt(localStorage.getItem('wanmory.hostTop') || '', 10)
+          if (top > 0 && top < 200) h.style.setProperty('--host-top', top + 'px')
+        } else {
+          var t = localStorage.getItem('wanmory.theme')
+          if (t === 'dark' || (t !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches)) h.classList.add('theme-dark')
+        }
       } catch (e) {}
     </script>
     <style>
@@ -20,6 +31,15 @@
       }
       html.theme-dark {
         background: #1f1f1f;
+      }
+      /* color-scheme 也要马上定：框里的页面和外面的 YesNAS 深浅不一样时，浏览器会给框垫一块不透明的白底 */
+      html.embedded {
+        background: #fbfbfd;
+        color-scheme: light;
+      }
+      html.embedded.theme-dark {
+        background: #0a0b0f;
+        color-scheme: dark;
       }
     </style>
   </head>

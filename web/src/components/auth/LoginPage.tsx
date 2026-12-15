@@ -7,6 +7,7 @@ import { login, setupAdmin, ssoLink, type User } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { t, brandTracking } from '@/i18n'
 import { tx } from '@/i18n/rich'
+import { withBase } from '@/lib/base'
 
 // LoginPage 是登录页，也是第一次打开时建管理员的页面（setup）。布局参考 Dribbble 的登录页：
 // 左边一大块圆角的渐变画面（窄屏不显示），右边居中一个简洁的表单：大标题、带标签的输入框、黑色胶囊按钮
@@ -181,7 +182,7 @@ function LinkStep({ ticket, name }: { ticket: string; name: string }) {
     setError('')
     try {
       const { next } = await ssoLink(ticket, password)
-      location.assign(next || '/') // 整页重新加载，带着新的登录状态
+      location.assign(next || withBase('/')) // 整页重新加载，带着新的登录状态
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
       setBusy(false)

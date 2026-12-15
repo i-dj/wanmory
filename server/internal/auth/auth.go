@@ -66,6 +66,8 @@ type Service struct {
 	// 单点登录（sso.go）：等着 YesNAS 跳回来的登录、发行者的说明和公钥缓存，第一次用时建
 	ssoOnce sync.Once
 	ssoSt   *ssoState
+	// 代人上传的令牌（importer.go），空的是关着
+	importToken string
 }
 
 // SettingGuest 是设置里的「访客浏览」（on / off，默认 off），见 SetGuest

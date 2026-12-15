@@ -4,6 +4,7 @@ import { GUEST, setCurrentUserId, UserContext } from '@/lib/session'
 import { savedLocale, setLocale, t } from '@/i18n'
 import LoginDialog from './LoginDialog'
 import LoginPage from './LoginPage'
+import { EMBEDDED, withBase } from '@/lib/base'
 
 // AuthGate 包在整个应用外面：先问服务器还要不要建管理员、现在是谁登录着。
 // 第一次打开（一个账号都没有）显示建管理员；没登录显示登录页；登录了才显示里面的应用。
@@ -15,8 +16,9 @@ import LoginPage from './LoginPage'
 // 从 YesNAS 里点开万象就不用再登录。不自动跳的时候：刚从 YesNAS 回来出了错、要输密码确认绑定（地址上带着 sso_error、sso_link），
 // 或者在这个标签页里刚退出登录（不然一退出又自动登上了，想换密码登录也不行）
 const MANUAL = 'wanmory.sso.manual'
+// 放在 YesNAS 里面时，人已经在 YesNAS 登录着了，总是自动走单点登录，不用再看到万象的登录页
 function autoSSO(sso: { enabled: boolean; auto: boolean } | undefined) {
-  if (!sso?.enabled || !sso.auto) return false
+  if (!sso?.enabled || (!sso.auto && !EMBEDDED)) return false
   const q = new URLSearchParams(location.search)
   if (q.has('sso_error') || q.has('sso_link')) return false
   try {
@@ -86,7 +88,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
     } catch {
       /* 隐私模式下没有 sessionStorage */
     }
-    location.assign('/') // 整页重新加载，回到登录页，什么都不留
+    location.assign(withBase('/')) // 整页重新加载，回到登录页，什么都不留
   }, [])
 
   if (error)

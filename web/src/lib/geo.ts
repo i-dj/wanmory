@@ -115,6 +115,11 @@ export interface CityInfo {
   country?: string
 }
 
+// peekCityInfo 只看浏览器里存着的，同步返回：第一次渲染就能按国家分好组，不用等（再一个个补，页面会重排、滚动条会变）
+export function peekCityInfo(lat: number, lon: number): CityInfo | null {
+  return cacheGet<CityInfo>(`place:${lat.toFixed(3)},${lon.toFixed(3)}`)
+}
+
 // cityInfo 问过的记在浏览器里，下次打开「足迹」不用再一个个等
 export async function cityInfo(lat: number, lon: number): Promise<CityInfo | null> {
   const key = `place:${lat.toFixed(3)},${lon.toFixed(3)}`

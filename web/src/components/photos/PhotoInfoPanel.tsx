@@ -221,7 +221,7 @@ function ShotCard({ asset, onEditDate }: { asset: Asset; onEditDate: () => void 
 
       <div className="flex items-center justify-between gap-3 px-4 py-3">
         <span className="min-w-0 truncate text-heading">
-          {camera ?? <span className="text-muted">{t('没有相机信息')}</span>}
+          {camera ?? <span className="text-body text-muted">{t('没有相机信息')}</span>}
         </span>
         <Pill>{formatBadge(asset.mime_type)}</Pill>
       </div>

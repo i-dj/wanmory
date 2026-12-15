@@ -1,3 +1,4 @@
+import { useImmersive } from '@/lib/base'
 import { ChevronLeft, ChevronRight, ExternalLink, Info, Maximize2, Minimize2, Minus, Play, Plus } from 'lucide-react'
 import { type CSSProperties, type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -11,6 +12,7 @@ import { viewerDate } from '@/lib/format'
 import Filmstrip from './Filmstrip'
 import PhotoInfoPanel from './PhotoInfoPanel'
 import Slideshow from './Slideshow'
+import VideoPlayer from './VideoPlayer'
 import { lockScroll } from '@/lib/scrollLock'
 import { t } from '@/i18n'
 
@@ -57,6 +59,7 @@ export default function PhotoViewer({
   onCurrent?: (id: string) => void // 换到了哪张（按数字键标星时标它）
   onClose: (lastId: string | null) => void // 关闭时停在哪张，网格滚过去
 }) {
+  useImmersive()
   const root = useRef<HTMLDivElement>(null)
   const stage = useRef<HTMLDivElement>(null)
   const stageSize = useElementSize(stage)
@@ -235,7 +238,7 @@ export default function PhotoViewer({
   const interactive = chromeVisible && 'pointer-events-auto'
   const arrowFade = cx(fade, !chromeVisible && 'pointer-events-none')
   const scrim = cx(
-    'pointer-events-none absolute inset-x-0 z-10 from-black/60 via-black/25 to-transparent transition-opacity duration-300',
+    'pointer-events-none absolute inset-x-0 z-10 from-black/75 via-black/40 to-transparent transition-opacity duration-300',
     fade,
   )
 
@@ -270,16 +273,13 @@ export default function PhotoViewer({
           onDoubleClick={isVideo ? undefined : onDoubleClick}
         >
           {isVideo ? (
-            // 视频不放在工具栏和缩略图条底下，播放器自己的进度条才不会被挡住
-            <div className="absolute inset-x-0 top-13 bottom-16">
-              <video
+            // 视频铺满画面（只剩比例不同留下的黑边）；用自己画的播放条（VideoPlayer），不用浏览器自带的，
+            // 免得自带的全屏、音量这些盖住上面的工具栏；顶上留出工具栏的高度
+            <div className="absolute inset-x-0 top-14 bottom-0">
+              <VideoPlayer
                 key={asset.id}
                 src={originalUrl(asset)}
                 poster={asset.has_thumbnail ? previewUrl(asset) : undefined}
-                controls
-                autoPlay
-                playsInline
-                className="size-full object-contain"
               />
             </div>
           ) : (
@@ -303,8 +303,8 @@ export default function PhotoViewer({
         {index > 0 && <SideArrow side="left" className={arrowFade} onClick={() => go(index - 1)} />}
         {index < assets.length - 1 && <SideArrow side="right" className={arrowFade} onClick={() => go(index + 1)} />}
 
-        <header className={cx(scrim, 'top-0 bg-linear-to-b pb-10')}>
-          <div className={cx('grid h-13 grid-cols-[1fr_auto_1fr] items-center gap-3 px-3', interactive)} data-chrome>
+        <header className={cx(scrim, 'top-0 bg-linear-to-b pb-14')}>
+          <div className={cx('grid h-13 grid-cols-[1fr_auto_1fr] items-center gap-3 px-3 [&_svg]:drop-shadow-[0_1px_2px_rgb(0_0_0/0.75)]', interactive)} data-chrome>
             <div className="flex items-center gap-1">
               <ToolbarButton icon={ChevronLeft} label={t('返回')} onClick={close} />
               {document.fullscreenEnabled && (
@@ -341,7 +341,7 @@ export default function PhotoViewer({
               {actions(asset, (closeMenu) => (
                 <MenuItem
                   icon={ExternalLink}
-                  label={t('打开原图')}
+                  label={isVideo ? t('打开原视频') : t('打开原图')}
                   onClick={() => {
                     closeMenu()
                     window.open(originalUrl(asset), '_blank', 'noreferrer')
@@ -352,11 +352,13 @@ export default function PhotoViewer({
           </div>
         </header>
 
-        <footer className={cx(scrim, 'bottom-0 bg-linear-to-t pt-10')}>
-          <div className={cx('px-3 py-2.5', interactive)} data-chrome>
-            <Filmstrip assets={assets} index={index} onPick={go} />
-          </div>
-        </footer>
+        {!isVideo && (
+          <footer className={cx(scrim, 'bottom-0 bg-linear-to-t pt-10')}>
+            <div className={cx('px-3 py-2.5', interactive)} data-chrome>
+              <Filmstrip assets={assets} index={index} onPick={go} />
+            </div>
+          </footer>
+        )}
       </div>
 
       {slideshow && (

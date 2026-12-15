@@ -141,7 +141,7 @@ export default function BurstsPage() {
       showAlert(
         keepAll
           ? tr('都保留了，这一组不会再出现')
-          : tr('已把 {v0} 张放进「最近删除」', { v0: trashed.toLocaleString() }),
+          : tr('已把 {v0} 张放进最近删除', { v0: trashed.toLocaleString() }),
       )
     } catch (e) {
       showError(tr('没有整理成功'), e) // 已经发出去的几批整理好了，下面照样从列表拿掉
@@ -233,7 +233,7 @@ export default function BurstsPage() {
           onClose={() => setConfirmAll(false)}
         >
           <p className="text-body text-muted">
-            {tr('{label}的每组只保留选中的那张（没换过的是推荐的），其余 {n} 张放进「最近删除」，随时可以恢复。', {
+            {tr('{label}的每组只保留选中的那张（没换过的是推荐的），其余 {n} 张放进最近删除，随时可以恢复。', {
               label,
               n: extra.count,
             })}
@@ -323,7 +323,7 @@ const BurstGroup = memo(function BurstGroup({
                   onClick={() => onCompare(burst, i)}
                   aria-label={tr('放大对比')}
                   title={tr('放大对比')}
-                  className="absolute top-1.5 right-1.5 flex size-7 items-center justify-center rounded-full bg-black/60 text-white opacity-0 backdrop-blur transition group-hover:opacity-100 focus-visible:opacity-100"
+                  className="absolute top-1.5 right-1.5 flex size-7 items-center justify-center rounded-full bg-black/60 text-white opacity-0 backdrop-blur transition group-hover:opacity-100 pointer-coarse:opacity-100 focus-visible:opacity-100"
                 >
                   <Maximize2 className="size-3.5" />
                 </button>
@@ -344,7 +344,7 @@ const BurstGroup = memo(function BurstGroup({
           primary
           disabled={busy}
           onClick={() => void onReview([burst], false)}
-          title={tr('只留选中的那张，其余放进「最近删除」')}
+          title={tr('只留选中的那张，其余放进最近删除')}
         >
           {tr('保留')}
         </CardButton>

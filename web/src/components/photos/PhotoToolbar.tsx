@@ -1,6 +1,7 @@
 import type { ReactNode, RefObject } from 'react'
 import type { GridLayout } from '@/hooks/useGridLayout'
 import PageHeader, { ToolGroup } from '@/components/layout/PageHeader'
+import { EMBEDDED } from '@/lib/base'
 import { MenuAlign, SizeMenu } from './ViewMenus'
 
 // PhotoToolbar 是照片页顶上那一块（外框是各页共用的 PageHeader）：
@@ -22,6 +23,7 @@ export default function PhotoToolbar({
   aside,
   hero,
   hideTitle,
+  empty,
 }: {
   ref?: RefObject<HTMLDivElement | null>
   layout: GridLayout
@@ -36,6 +38,7 @@ export default function PhotoToolbar({
   aside?: ReactNode // 说明那一行的右边
   hero?: ReactNode // 代替标题块
   hideTitle?: boolean
+  empty?: boolean // 这一页什么都没有（空的「最近删除」）：右边的日历、排序、显示大小这些没用，都不放
 }) {
   return (
     <PageHeader
@@ -44,20 +47,22 @@ export default function PhotoToolbar({
       subtitle={subtitle}
       titleAction={titleAction}
       leading={leading}
-      center={search}
+      center={EMBEDDED ? undefined : search} // 内嵌进 YesNAS 时用它的搜索（⌘K），这里不放搜索框
       aside={aside}
       hero={hero}
       hideTitle={hideTitle}
       right={
         <>
-          <ToolGroup>
-            {/* 在右边，下拉菜单和日历往左展开，不伸出窗口 */}
-            <MenuAlign value="end">
-              {menus}
-              <SizeMenu layout={layout} />
-            </MenuAlign>
-            {tools}
-          </ToolGroup>
+          {!empty && (
+            <ToolGroup>
+              {/* 在右边，下拉菜单和日历往左展开，不伸出窗口 */}
+              <MenuAlign value="end">
+                {menus}
+                <SizeMenu layout={layout} />
+              </MenuAlign>
+              {tools}
+            </ToolGroup>
+          )}
           {actions}
         </>
       }

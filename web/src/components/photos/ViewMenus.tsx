@@ -228,11 +228,11 @@ function MenuButton({
             aria-expanded={open}
             onClick={() => setOpen((o) => !o)}
             className={cx(
-              'relative flex size-8 items-center justify-center rounded-full text-muted transition-colors hover:bg-fg/[0.06] hover:text-fg',
+              'relative flex size-7 items-center justify-center rounded-full text-muted transition-colors hover:bg-fg/[0.06] hover:text-fg',
               (open || active) && 'bg-fg/[0.07] text-fg',
             )}
           >
-            <Icon className="size-4.5" strokeWidth={1.8} />
+            <Icon className="size-4" strokeWidth={1.8} />
             {/* 排过、筛过（不是默认的）：右上角一个橙色小点 */}
             {active && <span className="absolute top-1.5 right-1.5 size-1.5 rounded-full bg-accent" />}
           </button>

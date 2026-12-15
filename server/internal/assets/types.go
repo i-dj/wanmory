@@ -56,6 +56,7 @@ type Asset struct {
 	Rating        int        `json:"rating"`       // 星级 0–5，0 表示没评
 	Hidden        bool       `json:"hidden"`       // 隐藏了：只在隐藏它的人（HiddenBy）的「已隐藏」里显示
 	HiddenBy      *uuid.UUID `json:"hidden_by"`
+	SourceID      *uuid.UUID `json:"-"`           // 来自哪个照片来源（原地导入的；上传的为空），见 sources.go
 	UploadedBy    *uuid.UUID `json:"uploaded_by"` // 谁传的；账号建起来以前、删掉的成员传的是 null
 	UploaderName  *string    `json:"uploader_name"`
 	Description   string     `json:"description"` // 用户写的说明，没写是空字符串

@@ -1,5 +1,6 @@
 import { type ReactElement, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { hostTop } from '@/lib/hostTop'
 
 const SHOW_DELAY = 450 // 毫秒，鼠标停这么久才出现
 const WARM_MS = 400 // 刚有一个提示消失这么短时间内，移到下一个按钮上的提示马上出现（在工具栏上扫过去时不用每个都等）
@@ -66,7 +67,7 @@ export default function Tooltip({
       setPos({
         left: target.right + GAP,
         top: Math.min(
-          Math.max(MARGIN, target.top + target.height / 2 - box.height / 2),
+          Math.max(MARGIN + hostTop(), target.top + target.height / 2 - box.height / 2),
           window.innerHeight - MARGIN - box.height,
         ),
       })
@@ -74,7 +75,7 @@ export default function Tooltip({
     }
     const above = target.top - GAP - box.height
     const top =
-      side === 'top' && above >= MARGIN
+      side === 'top' && above >= MARGIN + hostTop()
         ? above
         : target.bottom + GAP + box.height <= window.innerHeight - MARGIN
           ? target.bottom + GAP

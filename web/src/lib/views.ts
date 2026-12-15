@@ -64,7 +64,7 @@ export const DELETED: View = {
   path: '/deleted',
   title: t('最近删除'),
   filter: { view: 'deleted' },
-  empty: t('最近删除是空的。删除的照片会先放在这里，随时可以恢复。'),
+  empty: t('没有最近删除的项目。最近删除的照片和视频将显示在这里。'),
   layout: 'days',
   dayOf: (a) => a.deleted_at ?? a.sort_time, // 按删除的日子
 }

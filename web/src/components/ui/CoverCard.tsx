@@ -51,9 +51,9 @@ export default function CoverCard({
           </span>
         )}
       </span>
-      <span className="mt-3 block min-h-6 truncate px-0.5 text-[17px] font-semibold">{title}</span>
-      {subtitle && <span className="mt-0.5 block truncate px-0.5 text-body text-muted tabular-nums">{subtitle}</span>}
-      {detail && <span className="block truncate px-0.5 text-body text-muted tabular-nums">{detail}</span>}
+      <span className="mt-3 block min-h-6 truncate px-0.5 text-body font-medium">{title}</span>
+      {subtitle && <span className="mt-0.5 block truncate px-0.5 text-caption text-muted tabular-nums">{subtitle}</span>}
+      {detail && <span className="block truncate px-0.5 text-caption text-muted tabular-nums">{detail}</span>}
     </button>
   )
 }

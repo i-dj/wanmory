@@ -1,3 +1,6 @@
+import { useImmersive } from '@/lib/base'
+import { useKeepAwake } from '@/lib/keepAwake'
+import { useSystemClose } from '@/lib/systemClose'
 import {
   ChevronsUpDown,
   Maximize2,
@@ -172,6 +175,7 @@ export default function Slideshow({
   onLoadMore: (count: number) => void
   onClose: (index: number) => void
 }) {
+  useImmersive()
   const root = useRef<HTMLDivElement>(null)
   const music = useRef<TrackPlayer | null>(null)
   // 能用 WebGL 就用着色器转场，不能用（或者中途出错）就退回 CSS 转场
@@ -183,6 +187,7 @@ export default function Slideshow({
   const setOptions = useCallback((o: Options) => setSaved(JSON.stringify(o)), [setSaved])
   const [track, setTrack] = useState(() => trackFor(options.music))
   const [playing, setPlaying] = useState(true)
+  useKeepAwake(playing)
   const [optionsOpen, setOptionsOpen] = useState(false)
   const running = playing && !optionsOpen // 开着选项时先停住
   // 几张挨着的竖图拼成一页并排放（像苹果「照片」的回忆）：groups 是从哪张开始、拼哪几张
@@ -384,8 +389,12 @@ export default function Slideshow({
       if (el && document.fullscreenElement === el) void document.exitFullscreen()
     }
   }, [])
-  const toggleFullscreen = () =>
-    fullscreen ? void document.exitFullscreen() : void root.current?.requestFullscreen().catch(() => {})
+  const stayOpen = useSystemClose(root, () => close())
+  const toggleFullscreen = () => {
+    if (!fullscreen) return void root.current?.requestFullscreen().catch(() => {})
+    stayOpen()
+    void document.exitFullscreen()
+  }
 
   // 静音：音量拉到 0，再点回到原来的音量
   const lastVolume = useRef(options.volume || DEFAULT_OPTIONS.volume)
@@ -498,7 +507,7 @@ export default function Slideshow({
             type="button"
             aria-label={tr('退出幻灯片')}
             onClick={close}
-            className="flex size-9 items-center justify-center rounded-full text-white/90 hover:bg-white/10"
+            className="under-system-close flex size-9 items-center justify-center rounded-full text-white/90 hover:bg-white/10"
           >
             <X className="size-5.5" strokeWidth={1.8} />
           </button>

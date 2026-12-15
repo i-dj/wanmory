@@ -27,7 +27,9 @@ function Capsule() {
   const [open, setOpen] = useState(false)
   const hasUploads = items.length > 0
   // 有上传时也勤着问：上传完的照片马上有了导入、AI 任务，清掉「上传完成」时胶囊直接接着说，不会先消失一下
-  const { jobs, aiPaused, aiNeedsModels, aiUserPaused, toggleAI } = useBackgroundJobs(open || hasUploads)
+  const { jobs: allJobs, aiPaused, aiNeedsModels, aiUserPaused, toggleAI } = useBackgroundJobs(open || hasUploads)
+  // AI 识别（等待、暂停、进度）不在胶囊和面板里显示，只说上传和导入
+  const jobs = allJobs.filter((j) => j.key !== 'ai')
   const { user } = useCurrentUser()
   const summary = useUploadSummary(items)
   const visible = hasUploads || jobs.length > 0
@@ -122,8 +124,8 @@ function Capsule() {
         aria-label={text}
         onClick={() => setOpen((v) => !v)}
         className={cx(
-          'flex h-9.5 max-w-60 items-center gap-2 rounded-full border border-line bg-surface pr-1.5 pl-2 text-caption font-medium shadow-[0_1px_2px_rgba(30,24,20,0.04)] transition-colors hover:bg-line/40 sm:pr-3.5',
-          open && 'bg-line/40',
+          'flex h-9.5 max-w-60 items-center gap-2 rounded-full bg-fg/[0.06] pr-1.5 pl-2 text-caption font-medium transition-colors hover:bg-fg/10 sm:pr-3.5',
+          open && 'bg-fg/10',
         )}
       >
         <span className="grid size-5.5 shrink-0 place-items-center">{icon}</span>

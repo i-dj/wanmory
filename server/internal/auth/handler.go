@@ -119,6 +119,14 @@ func (s *Service) Middleware(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
+		if u, claimed := s.importUser(r.Context(), r); claimed { // YesNAS 代人上传，见 importer.go
+			if u == nil {
+				httpx.Error(w, http.StatusUnauthorized, "代人上传的令牌或成员不对")
+				return
+			}
+			next.ServeHTTP(w, r.WithContext(WithUser(r.Context(), u)))
+			return
+		}
 		token := currentToken(r)
 		if token == "" {
 			s.guestOr401(w, r, next, "请先登录")

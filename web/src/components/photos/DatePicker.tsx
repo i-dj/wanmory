@@ -111,11 +111,11 @@ export default function DatePicker({
           aria-label={t('按日期查看')}
           aria-expanded={open}
           className={cx(
-            'flex size-8 items-center justify-center rounded-full text-muted transition-colors hover:bg-fg/[0.06] hover:text-fg',
+            'flex size-7 items-center justify-center rounded-full text-muted transition-colors hover:bg-fg/[0.06] hover:text-fg',
             open && 'bg-fg/[0.07] text-fg',
           )}
         >
-          <CalendarDays className="size-4.5" strokeWidth={1.8} aria-hidden="true" />
+          <CalendarDays className="size-4" strokeWidth={1.8} aria-hidden="true" />
         </button>
       </Tooltip>
 

@@ -142,7 +142,7 @@ func callbackURL(r *http.Request) string {
 	if r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https") {
 		scheme = "https"
 	}
-	return scheme + "://" + r.Host + "/api/auth/sso/callback"
+	return scheme + "://" + r.Host + httpx.Prefix(r) + "/api/auth/sso/callback"
 }
 
 // getSSO：GET /api/auth/sso（管理员），{issuer, client_id, has_secret, auto, callback}，密钥不回给网页
@@ -210,10 +210,13 @@ func (s *Service) deleteSSO(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// safeNext 只接受本站的路径（/ 开头，不能是 //别的网站），免得登录完被带去别的网站
-func safeNext(next string) string {
-	if !strings.HasPrefix(next, "/") || strings.HasPrefix(next, "//") || strings.HasPrefix(next, "/\\") || strings.HasPrefix(next, "/api/") {
-		return "/"
+// safeNext 只接受本站的路径（/ 开头，不能是 //别的网站），免得登录完被带去别的网站。
+// 经过反向代理挂在某个路径下时（见 httpx.Prefix），要在这个路径下面
+func safeNext(r *http.Request, next string) string {
+	prefix := httpx.Prefix(r)
+	if !strings.HasPrefix(next, prefix+"/") || strings.HasPrefix(next, "//") || strings.HasPrefix(next, "/\\") ||
+		strings.HasPrefix(next, prefix+"/api/") {
+		return prefix + "/"
 	}
 	return next
 }
@@ -221,7 +224,7 @@ func safeNext(next string) string {
 // ssoFail 回到网页，登录页显示原因（不再自动跳，免得来回跳个不停）
 func ssoFail(w http.ResponseWriter, r *http.Request, err error) {
 	log.Printf("auth: single sign-on failed: %v", err)
-	http.Redirect(w, r, "/?sso_error="+url.QueryEscape(err.Error()), http.StatusFound)
+	http.Redirect(w, r, httpx.Prefix(r)+"/?sso_error="+url.QueryEscape(err.Error()), http.StatusFound)
 }
 
 func randomString(n int) string {
@@ -247,7 +250,7 @@ func (s *Service) ssoStart(w http.ResponseWriter, r *http.Request) {
 	}
 	st := s.sso()
 	p := ssoPending{nonce: randomString(16), verifier: randomString(32), redirect: callbackURL(r),
-		next: safeNext(r.URL.Query().Get("next")), at: time.Now()}
+		next: safeNext(r, r.URL.Query().Get("next")), at: time.Now()}
 	state := randomString(16)
 	st.mu.Lock()
 	for k, v := range st.pending {
@@ -331,7 +334,7 @@ func (s *Service) ssoCallback(w http.ResponseWriter, r *http.Request) {
 		}
 		st.links[ticket] = ssoLink{issuer: c.Issuer, subject: claims.Sub, user: same.ID, name: same.Name, next: p.next, at: time.Now()}
 		st.mu.Unlock()
-		http.Redirect(w, r, "/?"+url.Values{"sso_link": {ticket}, "sso_name": {same.Name}}.Encode(), http.StatusFound)
+		http.Redirect(w, r, httpx.Prefix(r)+"/?"+url.Values{"sso_link": {ticket}, "sso_name": {same.Name}}.Encode(), http.StatusFound)
 		return
 	}
 	s.ssoSignIn(w, r, u, p.next)

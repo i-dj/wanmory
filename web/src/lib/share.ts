@@ -1,6 +1,7 @@
 import { t } from '@/i18n'
 import { type Asset, originalUrl } from '@/lib/api'
 import { askConfirm, showAlert, showError } from '@/lib/dialog'
+import { BASE } from '@/lib/base'
 
 // 分享：把选中的照片、视频取下来，交给系统的分享面板（隔空投送、邮件、信息、微信……），
 // 选「邮件」就新建一封邮件，文件已经在附件里。网页不能直接往邮件里放附件（mailto 不支持），只能走系统分享面板。
@@ -18,7 +19,7 @@ function source(a: Asset): { url: string; name: string } {
   if (a.type === 'video' || (EMAILABLE.has(a.mime_type) && a.file_size <= MAX_ORIGINAL)) {
     return { url: originalUrl(a), name: a.file_name }
   }
-  return { url: `/api/assets/${a.id}/large`, name: a.file_name.replace(/\.[^.]*$/, '') + '.jpg' }
+  return { url: `${BASE}/api/assets/${a.id}/large`, name: a.file_name.replace(/\.[^.]*$/, '') + '.jpg' }
 }
 
 // 同名文件加上 (2)、(3)，不然邮件里只剩一个

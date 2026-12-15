@@ -33,6 +33,8 @@ function Panel({
 }: PanelProps & { className: string; style?: React.CSSProperties }) {
   const el = useRef<HTMLDivElement>(null)
   const [map, setMap] = useState<L.Map | null>(null)
+  // 范围定下来之前地图先藏着：先按照片大概装一下、查到省州再调整，看着就是地图跳了一下；定下来再淡入，只出现一次
+  const [settled, setSettled] = useState(false)
   const go = useRef(navigate)
   useEffect(() => {
     go.current = navigate
@@ -77,6 +79,7 @@ function Panel({
     return () => {
       detachBase?.()
       setMap(null)
+      setSettled(false)
       m.remove()
     }
   }, [points, online])
@@ -130,6 +133,10 @@ function Panel({
       map.fitBounds(extent, { padding: [16, 16], animate: false })
       map.setMinZoom(map.getZoom())
       map.setMaxBounds(extent.pad(0.4))
+      // setMaxBounds 会把视野动画着挪进范围里（几像素，看着像地图跳了一下）：停掉，直接挪好，再淡入
+      map.stop()
+      map.panInsideBounds(extent.pad(0.4), { animate: false })
+      setSettled(true)
     }, 400)
     return () => clearTimeout(t)
   }, [map, extent])
@@ -137,7 +144,8 @@ function Panel({
   return (
     <div
       ref={el}
-      style={style}
+      // 淡入用 style 而不是 className：Leaflet 往容器上加了 leaflet-container 等 class，className 一变 React 会把它们整个覆盖掉，地图就坏了
+      style={{ ...style, opacity: settled ? 1 : 0, transition: 'opacity 300ms' }}
       className={`map-frame isolate w-full overflow-hidden rounded-panel ${online ? '' : 'sketch-map'} ${className}`}
     />
   )

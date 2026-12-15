@@ -131,11 +131,23 @@ func TestSSODiscoverIssuerMismatch(t *testing.T) {
 }
 
 func TestSafeNext(t *testing.T) {
+	plain := httptest.NewRequest("GET", "/api/auth/sso/start", nil)
 	for in, want := range map[string]string{
 		"/albums?x=1": "/albums?x=1", "": "/", "https://evil.com": "/", "//evil.com": "/", "/\\evil.com": "/", "/api/auth/logout": "/",
 	} {
-		if got := safeNext(in); got != want {
+		if got := safeNext(plain, in); got != want {
 			t.Errorf("safeNext(%q) = %q，应该是 %q", in, got, want)
+		}
+	}
+	// 经过 YesNAS 的反向代理挂在 /apps/photos 下：只能回到这个路径下面
+	proxied := httptest.NewRequest("GET", "/api/auth/sso/start", nil)
+	proxied.Header.Set("X-Forwarded-Prefix", "/apps/photos")
+	for in, want := range map[string]string{
+		"/apps/photos/albums": "/apps/photos/albums", "/albums": "/apps/photos/", "": "/apps/photos/",
+		"/apps/photos/api/auth/logout": "/apps/photos/", "//evil.com": "/apps/photos/",
+	} {
+		if got := safeNext(proxied, in); got != want {
+			t.Errorf("代理后 safeNext(%q) = %q，应该是 %q", in, got, want)
 		}
 	}
 }

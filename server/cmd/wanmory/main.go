@@ -124,6 +124,19 @@ func run(ctx context.Context) error {
 	defer exif.Close()
 	assetService := assets.NewService(conn, exif, uploadDir, cfg.ThumbsDir())
 	assetService.SetLibraryDir(cfg.LibraryDir) // 照片目录：挂载进来的照片定时扫描、原地导入
+	// 照片来源：谁能把哪个位置当作来源。单独运行时只有管理员能加，限于允许浏览的目录，都当作只读；
+	// 放在 YesNAS 里时由 YesNAS 确认读写权限（之后接上）。WANMORY_SOURCES_ANYONE=1 让任何成员都能加（只用于测试）
+	sourcesAnyone := os.Getenv("WANMORY_SOURCES_ANYONE") == "1"
+	assetService.SetSourceGuard(func(ctx context.Context, u *auth.User, hostPath string) (string, bool, error) {
+		if !u.IsAdmin && !sourcesAnyone {
+			return "", false, errors.New("只有管理员能添加照片来源")
+		}
+		real, err := roots.Resolve(hostPath)
+		if err != nil {
+			return "", false, err
+		}
+		return real, true, nil
+	})
 	worker := jobs.NewWorker(conn, localWorkerName, perfService.MaxWorkers())
 	worker.SetLimit(perfService.Workers)
 	perfService.SetLocalActive(worker.Active)
@@ -210,11 +223,21 @@ func run(ctx context.Context) error {
 		return err == nil && v != "off"
 	})
 	go geoService.Run(ctx)
+	// 放在 YesNAS 里：谁能读哪个文件夹由 YesNAS 确认（它只认本机直连），宿主机的 /mnt 以只读挂进容器
+	if hostURL := os.Getenv("WANMORY_HOST_URL"); hostURL != "" {
+		mounts, err := assets.ParseMounts(os.Getenv("WANMORY_HOST_MOUNTS"))
+		if err != nil {
+			return err
+		}
+		assetService.SetHostAccess(assets.NewYesNASChecker(hostURL, os.Getenv("WANMORY_IMPORT_TOKEN")), mounts)
+	}
 	go assetService.RunHiddenSync(ctx) // 私有智能相册「同时隐藏」跟上条件
 	go assetService.RunLibrary(ctx)    // 照片目录：启动后扫一遍，之后每 15 分钟扫一遍
+	go assetService.RunSources(ctx)    // 照片来源：启动后扫一遍，之后每 15 分钟扫一遍
 
 	// 家庭账号：没登录的 /api 请求一律拦下（见 internal/auth）
 	authService := auth.NewService(conn)
+	authService.SetImportToken(os.Getenv("WANMORY_IMPORT_TOKEN")) // 空的就不开 YesNAS 代人上传（auth/importer.go）
 	authService.SetAvatarDir(filepath.Join(cfg.DataDir, "avatars"))
 	authService.SetGuest(func(ctx context.Context) bool { // 访客模式：没登录也能只读浏览共享的照片
 		v, err := settings.GetOr(ctx, settingsStore, auth.SettingGuest, "off")

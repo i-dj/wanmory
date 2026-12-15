@@ -85,7 +85,7 @@ export default function AlbumMenu({
           onClick={() => (open ? close() : setOpen(true))}
           className={cx(
             'flex size-6 shrink-0 items-center justify-center rounded-full text-muted transition-opacity hover:bg-line hover:text-fg focus-visible:opacity-100',
-            visible || open ? 'opacity-100' : 'opacity-0 group-hover:opacity-100',
+            visible || open ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100', // 触屏上没有鼠标移上去，一直显示
           )}
         >
           <Ellipsis className="size-4" />

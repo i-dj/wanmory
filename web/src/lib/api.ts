@@ -2,6 +2,7 @@
 
 import * as tus from 'tus-js-client'
 import { locale, t } from '@/i18n'
+import { BASE, withBase } from '@/lib/base'
 import { choiceLabel, modelLabel, serverText as translate } from '@/i18n/server'
 
 // serverText：服务器回的错误提示是中文原文，换成当前语言（翻译表里有的话；没有就原样显示）
@@ -151,7 +152,7 @@ function filterQuery(f: Filter): string {
 
 export const listAssets = (filter: Filter, cursor: string | null, limit = 200) =>
   getJSON<AssetPage>(
-    `/api/assets?limit=${limit}&${filterQuery(filter)}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`,
+    `${BASE}/api/assets?limit=${limit}&${filterQuery(filter)}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`,
   )
 
 // AssetSummary 是一个分类的概要：多少张照片、多少个视频、最早和最晚的拍摄时间。
@@ -180,7 +181,7 @@ export type Point = [
 let points: Promise<Point[]> | null = null
 export const assetPoints = (fresh = false) => {
   if (fresh || !points) {
-    points = getJSON<Point[]>('/api/assets/points')
+    points = getJSON<Point[]>(withBase('/api/assets/points'))
     points.catch(() => (points = null))
   }
   return points
@@ -193,9 +194,9 @@ export interface Burst {
   duplicate: boolean
   similar: boolean // 是按「看起来几乎一样」归到一起的（同一个场景接着拍的几张），不全是几秒内的连拍
 }
-export const listBursts = () => getJSON<Burst[]>('/api/bursts')
+export const listBursts = () => getJSON<Burst[]>(withBase('/api/bursts'))
 // reviewBursts 整理好了几组：ids 以后不再列出，trash 放进「最近删除」
-export const reviewBursts = (ids: string[], trash: string[]) => send<void>('POST', '/api/bursts/review', { ids, trash })
+export const reviewBursts = (ids: string[], trash: string[]) => send<void>('POST', withBase('/api/bursts/review'), { ids, trash })
 
 // SearchOptions 是搜索框里能选的筛选（只列有照片的，多的在前）
 export interface SearchOption {
@@ -208,9 +209,9 @@ export interface SearchOptions {
   cameras: SearchOption[]
   lenses: SearchOption[]
 }
-export const searchOptions = () => getJSON<SearchOptions>('/api/search/options')
+export const searchOptions = () => getJSON<SearchOptions>(withBase('/api/search/options'))
 
-export const assetSummary = (filter: Filter) => getJSON<AssetSummary>(`/api/assets/summary?${filterQuery(filter)}`)
+export const assetSummary = (filter: Filter) => getJSON<AssetSummary>(`${BASE}/api/assets/summary?${filterQuery(filter)}`)
 
 // 日历用的统计：每年、每月或每天有多少张，date 是 2025、2025-06、2025-06-14，从新到旧。
 // 按浏览器所在的时区划分日期。
@@ -223,13 +224,13 @@ export interface DateCount {
 // highlights 是图库顶上轮播的精选照片：最好看的几张横图（CLIP 打的 beauty，收藏、星级加分），同一天只取一张
 // slideshow 时是「播放精选」用的：竖图也要，按拍摄时间排（最多 100 张）
 export const highlights = (filter: Filter, limit = 8, slideshow = false) =>
-  getJSON<Asset[]>(`/api/assets/highlights?limit=${limit}${slideshow ? '&for=slideshow' : ''}&${filterQuery(filter)}`)
+  getJSON<Asset[]>(`${BASE}/api/assets/highlights?limit=${limit}${slideshow ? '&for=slideshow' : ''}&${filterQuery(filter)}`)
 // skipHighlight：这张以后不放进精选轮播
-export const skipHighlight = (id: string) => send<void>('POST', '/api/assets/highlights/skip', { id })
+export const skipHighlight = (id: string) => send<void>('POST', withBase('/api/assets/highlights/skip'), { id })
 
 export const assetDates = (filter: Filter, unit: DateUnit) =>
   getJSON<DateCount[]>(
-    `/api/assets/dates?unit=${unit}&tz=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)}&${filterQuery(filter)}`,
+    `${BASE}/api/assets/dates?unit=${unit}&tz=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)}&${filterQuery(filter)}`,
   )
 
 // 某个时间之后新增或变化过的照片（入库、读完元数据、生成缩略图）。more 为 true 表示变化太多没返回完。
@@ -242,7 +243,7 @@ interface AssetChanges {
 // 看相册时带上 album，只拿这个相册里的（新放进相册的也算变化）
 export const assetChanges = (since: string, album?: string) =>
   getJSON<AssetChanges>(
-    `/api/assets/changes?since=${encodeURIComponent(since)}${album ? `&album=${encodeURIComponent(album)}` : ''}`,
+    `${BASE}/api/assets/changes?since=${encodeURIComponent(since)}${album ? `&album=${encodeURIComponent(album)}` : ''}`,
   )
 
 // AssetStats 是按照片统计的处理进度。
@@ -259,11 +260,11 @@ export interface AssetStats {
   disk?: { total: number; free: number } // 存照片的磁盘：总容量、还能用的（字节）。访客没有
 }
 
-export const assetStats = () => getJSON<AssetStats>('/api/assets/stats')
-export const thumbnailUrl = (a: Asset) => `/api/assets/${a.id}/thumbnail`
-export const previewUrl = (a: Asset) => `/api/assets/${a.id}/preview`
+export const assetStats = () => getJSON<AssetStats>(withBase('/api/assets/stats'))
+export const thumbnailUrl = (a: Asset) => `${BASE}/api/assets/${a.id}/thumbnail`
+export const previewUrl = (a: Asset) => `${BASE}/api/assets/${a.id}/preview`
 // largeUrl 是 2560 像素的大图，只给精选轮播用（第一次要时服务器才生成）
-export const largeUrl = (a: Asset) => `/api/assets/${a.id}/large`
+export const largeUrl = (a: Asset) => `${BASE}/api/assets/${a.id}/large`
 
 const UPLOAD_CHUNK_SIZE = 16 * 1024 * 1024 // 每片 16 MB，过反向代理（例如有 100 MB 上限的）也没问题
 const RETRY_DELAYS = [0, 1000, 3000, 5000, 10000, 20000, 30000] // 毫秒；全部用完才算失败
@@ -334,7 +335,7 @@ export function startUpload(
   }, 3000)
   const finish = () => window.clearInterval(watchdog)
   const upload = new tus.Upload(file, {
-    endpoint: '/api/uploads/',
+    endpoint: withBase('/api/uploads/'),
     chunkSize: UPLOAD_CHUNK_SIZE,
     retryDelays: RETRY_DELAYS,
     fileReader: memoryFileReader,
@@ -453,7 +454,7 @@ async function send<T>(method: string, url: string, body?: unknown): Promise<T> 
     headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),
   })
-  if (!url.startsWith('/api/auth/')) checkAuth(res) // 登录接口自己的 401 是「密码不对」，不是过期
+  if (!url.startsWith(withBase('/api/auth/'))) checkAuth(res) // 登录接口自己的 401 是「密码不对」，不是过期
   const text = await res.text()
   // 不是 JSON（例如后端还是旧版本、没有这个接口时回的纯文字），按状态码报错，不把解析错误甩给用户
   let data: { error?: unknown } | undefined
@@ -481,13 +482,13 @@ export interface User {
 // sso：用 YesNAS 登录（单点登录）开着没有、没登录时要不要自动跳过去（见 server/internal/auth/sso.go）
 export const authState = () =>
   getJSON<{ setup_needed: boolean; user: User | null; guest: boolean; sso?: { enabled: boolean; auto: boolean } }>(
-    '/api/auth/state',
+    withBase('/api/auth/state'),
   )
 // ssoStartURL 是跳去 YesNAS 登录的地址（整页跳过去），登录完回到 next
-export const ssoStartURL = (next: string) => `/api/auth/sso/start?next=${encodeURIComponent(next)}`
+export const ssoStartURL = (next: string) => `${BASE}/api/auth/sso/start?next=${encodeURIComponent(next)}`
 // ssoLink：YesNAS 账号和万象里同名的成员第一次对上时，输一次那个账号的万象密码确认绑定，回答登录后要去的页面
 export const ssoLink = (ticket: string, password: string) =>
-  send<{ next: string }>('POST', '/api/auth/sso/link', { ticket, password })
+  send<{ next: string }>('POST', withBase('/api/auth/sso/link'), { ticket, password })
 // 单点登录的设置（管理员）：密钥只写不读（has_secret），callback 是要填到 YesNAS 里的回调地址
 export interface SSOSettings {
   issuer: string
@@ -497,26 +498,26 @@ export interface SSOSettings {
   enabled: boolean
   callback: string
 }
-export const getSSO = () => getJSON<SSOSettings>('/api/auth/sso')
+export const getSSO = () => getJSON<SSOSettings>(withBase('/api/auth/sso'))
 export const saveSSO = (v: { issuer: string; client_id: string; client_secret: string; auto: boolean }) =>
-  send<SSOSettings>('PUT', '/api/auth/sso', v)
-export const deleteSSO = () => send<void>('DELETE', '/api/auth/sso')
+  send<SSOSettings>('PUT', withBase('/api/auth/sso'), v)
+export const deleteSSO = () => send<void>('DELETE', withBase('/api/auth/sso'))
 // remember：「记住登录状态」，不记住时关了浏览器就退出
 // 开着两步验证时第一步只回答 totp_required 和一张票，接着用 loginTOTP 带着票和验证码登录
 type LoginResult = { user: User } | { totp_required: true; ticket: string }
 export const login = (name: string, password: string, remember = true) =>
-  send<LoginResult>('POST', '/api/auth/login', { name, password, remember })
+  send<LoginResult>('POST', withBase('/api/auth/login'), { name, password, remember })
 export const loginTOTP = (ticket: string, code: string) =>
-  send<{ user: User }>('POST', '/api/auth/login/totp', { ticket, code })
+  send<{ user: User }>('POST', withBase('/api/auth/login/totp'), { ticket, code })
 // 两步验证：开启分两步（setup 拿密钥和二维码内容，enable 输对一次验证码、拿到备用码），关掉要输登录密码
-export const totpSetup = () => send<{ secret: string; uri: string }>('POST', '/api/auth/totp/setup')
+export const totpSetup = () => send<{ secret: string; uri: string }>('POST', withBase('/api/auth/totp/setup'))
 export const totpEnable = (code: string) =>
-  send<{ recovery_codes: string[] }>('POST', '/api/auth/totp/enable', { code })
-export const totpDisable = (password: string) => send<void>('POST', '/api/auth/totp/disable', { password })
+  send<{ recovery_codes: string[] }>('POST', withBase('/api/auth/totp/enable'), { code })
+export const totpDisable = (password: string) => send<void>('POST', withBase('/api/auth/totp/disable'), { password })
 export const setupAdmin = (name: string, password: string) =>
-  send<{ user: User }>('POST', '/api/auth/setup', { name, password })
-export const logout = () => send<void>('POST', '/api/auth/logout')
-export const changePassword = (old: string, next: string) => send<void>('PUT', '/api/auth/password', { old, new: next })
+  send<{ user: User }>('POST', withBase('/api/auth/setup'), { name, password })
+export const logout = () => send<void>('POST', withBase('/api/auth/logout'))
+export const changePassword = (old: string, next: string) => send<void>('PUT', withBase('/api/auth/password'), { old, new: next })
 // 「我的账号」页：自己传了几张、隐藏了几张，在哪些设备上登录着（见 server/internal/auth/account.go）
 export interface Device {
   created_at: string
@@ -538,7 +539,7 @@ export interface LoginEvent {
   user_agent: string
   location: string
 }
-export const loginEvents = (limit = 200) => getJSON<LoginEvent[]>(`/api/auth/logins?limit=${limit}`)
+export const loginEvents = (limit = 200) => getJSON<LoginEvent[]>(`${BASE}/api/auth/logins?limit=${limit}`)
 export interface Account {
   user: User
   uploaded: number
@@ -546,17 +547,17 @@ export interface Account {
   devices: Device[]
   totp: { enabled: boolean; recovery_left: number } // 两步验证开没开、还剩几个备用码
 }
-export const getAccount = () => getJSON<Account>('/api/auth/account')
-export const renameMe = (name: string) => send<{ user: User }>('PUT', '/api/auth/name', { name })
-export const logoutOthers = () => send<void>('DELETE', '/api/auth/sessions')
+export const getAccount = () => getJSON<Account>(withBase('/api/auth/account'))
+export const renameMe = (name: string) => send<{ user: User }>('PUT', withBase('/api/auth/name'), { name })
+export const logoutOthers = () => send<void>('DELETE', withBase('/api/auth/sessions'))
 export const setAvatar = (assetId: string | null) =>
-  send<{ user: User }>('PUT', '/api/auth/avatar', { asset_id: assetId })
+  send<{ user: User }>('PUT', withBase('/api/auth/avatar'), { asset_id: assetId })
 // setUserLocale：把界面语言存到账号上（'' 是跟着浏览器）；演示账号不让存，只存在浏览器里
-export const setUserLocale = (locale: string) => send<void>('PUT', '/api/auth/locale', { locale })
-export const setCartoonAvatar = (cartoon: string) => send<{ user: User }>('PUT', '/api/auth/avatar', { cartoon })
+export const setUserLocale = (locale: string) => send<void>('PUT', withBase('/api/auth/locale'), { locale })
+export const setCartoonAvatar = (cartoon: string) => send<{ user: User }>('PUT', withBase('/api/auth/avatar'), { cartoon })
 // uploadAvatar 传裁好的头像图片（网页上裁成正方形、缩到 512 像素的 JPEG）
 export async function uploadAvatar(image: Blob): Promise<{ user: User }> {
-  const res = await fetch('/api/auth/avatar/image', {
+  const res = await fetch(withBase('/api/auth/avatar/image'), {
     method: 'PUT',
     body: image,
     headers: { 'Content-Type': image.type },
@@ -569,19 +570,19 @@ export async function uploadAvatar(image: Blob): Promise<{ user: User }> {
 }
 // avatarFileUrl 是上传的头像图片的地址（带上传时间，换了头像地址就变）
 export const avatarFileUrl = (userId: string, style: string) =>
-  `/api/users/${userId}/avatar?v=${encodeURIComponent(style.slice('file:'.length))}`
-export const listUsers = () => getJSON<User[]>('/api/users')
+  `${BASE}/api/users/${userId}/avatar?v=${encodeURIComponent(style.slice('file:'.length))}`
+export const listUsers = () => getJSON<User[]>(withBase('/api/users'))
 
 // 分享（见 server/internal/assets/sharing.go）：照片默认只有上传的人看得到，分享给谁谁才看得到。
 // 只能分享自己传的；shareAssets 返回实际分享了几张（别人传的跳过）
 export const shareWithMembers = (ids: string[], users: string[]) =>
-  send<{ shared: number }>('POST', '/api/assets/share', { ids, users })
+  send<{ shared: number }>('POST', withBase('/api/assets/share'), { ids, users })
 // users 为空时取消分享给所有人
 export const unshareFromMembers = (ids: string[], users: string[] = []) =>
-  send<void>('POST', '/api/assets/unshare', { ids, users })
+  send<void>('POST', withBase('/api/assets/unshare'), { ids, users })
 // 这些照片（自己传的）各分享给了谁：成员 ID → 其中几张
 export const assetShares = (ids: string[]) =>
-  send<{ users: Record<string, number> }>('POST', '/api/assets/shares', { ids })
+  send<{ users: Record<string, number> }>('POST', withBase('/api/assets/shares'), { ids })
 // Sharer 是把照片分享给我的人，和我看得到他的几张
 export interface Sharer {
   id: string
@@ -593,18 +594,36 @@ export interface SharingState {
   library_from: string[] // 谁把他传的全部分享给了我
   sharers: Sharer[]
 }
-export const getSharing = () => getJSON<SharingState>('/api/sharing')
-export const setLibrarySharing = (users: string[]) => send<SharingState>('PUT', '/api/sharing/library', { users })
+// 照片来源：每个人自己添加的文件夹，相册原地扫描（见 docs/sources-design.md）
+export interface PhotoSource {
+  id: string
+  path: string
+  host_path: string
+  label: string
+  enabled: boolean
+  read_only: boolean
+  last_scan_at: string | null
+  last_error: string
+  photos: number
+}
+export const listSources = () => getJSON<PhotoSource[]>(withBase('/api/sources'))
+export const addSource = (path: string) => send<PhotoSource>('POST', withBase('/api/sources'), { path })
+export const updateSource = (id: string, patch: { enabled?: boolean; label?: string }) =>
+  send<PhotoSource>('PATCH', withBase(`/api/sources/${id}`), patch)
+export const removeSource = (id: string) => send<{ removed: number }>('DELETE', withBase(`/api/sources/${id}`))
+export const scanSource = (id: string) => send<void>('POST', withBase(`/api/sources/${id}/scan`))
+export const getSharing = () => getJSON<SharingState>(withBase('/api/sharing'))
+export const setLibrarySharing = (users: string[]) => send<SharingState>('PUT', withBase('/api/sharing/library'), { users })
 // admin 时新成员也是管理员（能管成员、改系统设置）
 export const addUser = (name: string, password: string, admin = false) =>
-  send<User>('POST', '/api/users', { name, password, admin })
-export const deleteUser = (id: string) => send<void>('DELETE', `/api/users/${id}`)
+  send<User>('POST', withBase('/api/users'), { name, password, admin })
+export const deleteUser = (id: string) => send<void>('DELETE', `${BASE}/api/users/${id}`)
 export const resetPassword = (id: string, password: string) =>
-  send<void>('PUT', `/api/users/${id}/password`, { password })
+  send<void>('PUT', `${BASE}/api/users/${id}/password`, { password })
 
 // 设置项的名字、说明、选项是服务器写的中文，换成界面语言
 export const listSettings = () =>
-  getJSON<SettingItem[]>('/api/settings').then((items) =>
+  getJSON<SettingItem[]>(withBase('/api/settings')).then((items) =>
     items.map((it) => ({
       ...it,
       label: translate(it.label),
@@ -623,14 +642,14 @@ export interface NetStatus {
   docker: boolean // 在 Docker 里：端口要在服务器上改 .env
   install_dir: string // Docker 安装的目录（安装脚本记下的），不知道时为空
 }
-export const netStatus = () => getJSON<NetStatus>('/api/net')
+export const netStatus = () => getJSON<NetStatus>(withBase('/api/net'))
 export const saveSetting = (key: string, value: unknown) =>
-  send<unknown>('PUT', `/api/settings/${encodeURIComponent(key)}`, value)
-export const resetSetting = (key: string) => send<void>('DELETE', `/api/settings/${encodeURIComponent(key)}`)
+  send<unknown>('PUT', `${BASE}/api/settings/${encodeURIComponent(key)}`, value)
+export const resetSetting = (key: string) => send<void>('DELETE', `${BASE}/api/settings/${encodeURIComponent(key)}`)
 
-export const listDirs = (path: string) => send<DirListing>('GET', `/api/storage/dirs?path=${encodeURIComponent(path)}`)
+export const listDirs = (path: string) => send<DirListing>('GET', `${BASE}/api/storage/dirs?path=${encodeURIComponent(path)}`)
 export const createDir = (parent: string, name: string) =>
-  send<{ name: string; path: string }>('POST', '/api/storage/dirs', { parent, name })
+  send<{ name: string; path: string }>('POST', withBase('/api/storage/dirs'), { parent, name })
 
 // LocalTime 是拍摄地的钟表时间加时区，例如 { local: '2026-10-27T13:01:23', offset: '-04:00' }
 export interface LocalTime {
@@ -658,7 +677,7 @@ export interface InfoPatch {
 }
 
 // updateAsset 修改一张照片，只改传了的字段，返回修改后的照片。
-export const updateAsset = (id: string, patch: InfoPatch) => send<Asset>('PATCH', `/api/assets/${id}`, patch)
+export const updateAsset = (id: string, patch: InfoPatch) => send<Asset>('PATCH', `${BASE}/api/assets/${id}`, patch)
 
 // GeoPlace 是一个地方所在的城市、省（州）、国家：city、state、country 是简体中文；
 // city_en、state_en 是英文写法，country_code 是国家代码（小写），界面不是中文时用（见 localGeo）
@@ -699,7 +718,7 @@ export function localGeo(g: GeoPlace): { city: string; state?: string; country?:
 }
 // assetPlace 让服务器查照片所在的城市（库里没有就当场问 OpenStreetMap，查到存进库里）。没有坐标、那里没有城市、
 // 设置里关了在线地图时是 null
-export const assetPlace = (id: string) => send<GeoPlace | null>('POST', `/api/assets/${id}/place`)
+export const assetPlace = (id: string) => send<GeoPlace | null>('POST', `${BASE}/api/assets/${id}/place`)
 
 // AssetDetails 是信息栏要的额外信息：照片在哪些相册里，文件里原始的拍摄时间和位置（改过以后用来对照、还原）
 export interface AssetDetails {
@@ -716,7 +735,7 @@ export interface AssetDetails {
   }
 }
 
-export const assetDetails = (id: string) => getJSON<AssetDetails>(`/api/assets/${id}/details`)
+export const assetDetails = (id: string) => getJSON<AssetDetails>(`${BASE}/api/assets/${id}/details`)
 
 // AlbumHero 是相册横幅用的照片：服务器从相册里挑好看、人脸清楚又放得进横幅的一张；
 // focus 是要对准的点（0–1，人脸所在），照片里没有清楚的人脸时为 null
@@ -726,9 +745,9 @@ export interface AlbumHeroPick {
 }
 
 export const albumHero = (album: string) =>
-  getJSON<AlbumHeroPick>(`/api/assets/hero?album=${encodeURIComponent(album)}`)
+  getJSON<AlbumHeroPick>(`${BASE}/api/assets/hero?album=${encodeURIComponent(album)}`)
 
-export const originalUrl = (a: Asset) => `/api/assets/${a.id}/original`
+export const originalUrl = (a: Asset) => `${BASE}/api/assets/${a.id}/original`
 
 // AssetPatch 是批量修改的内容：deleted 为 true 放进「最近删除」，为 false 恢复。只改传了的字段。
 // 拍摄时间批量调整是每张都挪 taken_at_shift 秒（间隔不变），taken_at_offset 同时改时区；
@@ -746,11 +765,17 @@ export interface AssetPatch {
 
 // updateAssets 批量修改选中的照片，返回修改后的照片
 export const updateAssets = (ids: string[], patch: AssetPatch) =>
-  send<{ items: Asset[] }>('POST', '/api/assets/batch', { ids, ...patch }).then((r) => r.items)
+  send<{ items: Asset[] }>('POST', withBase('/api/assets/batch'), { ids, ...patch }).then((r) => r.items)
 
 // purgeAssets 永久删除「最近删除」里的照片：传 ids 删这几张，不传就是全部。原始文件也会从磁盘上删除，不能恢复
-export const purgeAssets = (ids?: string[]) =>
-  send<{ deleted: number; failed_files: number }>('POST', '/api/assets/purge', ids ? { ids } : { all: true })
+export const purgeAssets = (ids?: string[], deleteOriginals = false) =>
+  send<{ deleted: number; failed_files: number }>('POST', withBase('/api/assets/purge'), {
+    ...(ids ? { ids } : { all: true }),
+    ...(deleteOriginals && { delete_originals: true }),
+  })
+// purgePreview 永久删除前问一句：其中几张来自照片来源、几张能连原文件一起删、还有几位成员也添加了同一个文件夹
+export const purgePreview = (ids?: string[]) =>
+  send<{ in_sources: number; deletable: number; others: number }>('POST', withBase('/api/assets/purge/preview'), ids ? { ids } : { all: true })
 
 // downloadAssets 下载选中照片的原始文件：一张直接下载，多张由服务器打包成 zip
 export const downloadAssets = (ids: string[]) =>
@@ -771,7 +796,7 @@ function submitDownload(fields: Record<string, string>) {
   }
   const form = document.createElement('form')
   form.method = 'POST'
-  form.action = '/api/assets/download'
+  form.action = withBase('/api/assets/download')
   form.target = frame.name
   for (const [key, value] of Object.entries(fields)) {
     const input = document.createElement('input')
@@ -807,10 +832,10 @@ export interface Album {
   created_at: string
 }
 
-export const listAlbums = () => getJSON<Album[]>('/api/albums')
+export const listAlbums = () => getJSON<Album[]>(withBase('/api/albums'))
 // setAlbumCover 选一张照片当相册封面，assetId 为 null 时恢复默认（最新一张）
 export const setAlbumCover = (id: string, assetId: string | null) =>
-  send<Album>('PUT', `/api/albums/${id}/cover`, { asset_id: assetId })
+  send<Album>('PUT', `${BASE}/api/albums/${id}/cover`, { asset_id: assetId })
 // SmartRules 是智能相册的条件，字段和比较方式见 lib/smartRules.ts；值一律是字符串
 export interface SmartRule {
   field: string
@@ -836,7 +861,7 @@ export const createAlbum = (
   assetIds: string[] = [],
   smart?: SmartOptions,
   sharing?: Sharing & { hide_mine?: boolean }, // hide_mine：私有时同时隐藏相册里我传的照片
-) => send<Album>('POST', '/api/albums', { name, asset_ids: assetIds, ...smart, ...sharing })
+) => send<Album>('POST', withBase('/api/albums'), { name, asset_ids: assetIds, ...smart, ...sharing })
 // Sharing 是相册给谁看：private 只有自己；不然 members 里的人，空的是全家（以后新加的成员也能看）
 export interface Sharing {
   private: boolean
@@ -844,18 +869,18 @@ export interface Sharing {
 }
 // updateAlbum 改名字；智能相册还可以改条件和是否自动同步
 export const updateAlbum = (id: string, name: string, smart?: SmartOptions) =>
-  send<Album>('PATCH', `/api/albums/${id}`, { name, ...smart })
+  send<Album>('PATCH', `${BASE}/api/albums/${id}`, { name, ...smart })
 // 有多少张照片符合这些条件（新建智能相册时实时显示）
 export const previewSmart = (rules: SmartRules) =>
-  send<{ count: number }>('POST', '/api/albums/preview', rules).then((r) => r.count)
+  send<{ count: number }>('POST', withBase('/api/albums/preview'), rules).then((r) => r.count)
 // 照片里出现过的相机型号、品牌、镜头，填条件时下拉提示
-export const fieldValues = (field: 'camera' | 'make' | 'lens') => getJSON<string[]>(`/api/albums/values?field=${field}`)
+export const fieldValues = (field: 'camera' | 'make' | 'lens') => getJSON<string[]>(`${BASE}/api/albums/values?field=${field}`)
 // synced：按条件自动同步的智能相册，照片不能手动加减
 export const isSynced = (a: Album) => a.kind === 'smart' && a.auto_sync
-export const deleteAlbum = (id: string) => send<void>('DELETE', `/api/albums/${id}`)
-export const addToAlbum = (id: string, ids: string[]) => send<Album>('POST', `/api/albums/${id}/assets`, { ids })
+export const deleteAlbum = (id: string) => send<void>('DELETE', `${BASE}/api/albums/${id}`)
+export const addToAlbum = (id: string, ids: string[]) => send<Album>('POST', `${BASE}/api/albums/${id}/assets`, { ids })
 export const removeFromAlbum = (id: string, ids: string[]) =>
-  send<Album>('POST', `/api/albums/${id}/assets/remove`, { ids })
+  send<Album>('POST', `${BASE}/api/albums/${id}/assets/remove`, { ids })
 // canManageAlbum：改名、删除、改私有只有主人；共享相册管理员也行
 export const canManageAlbum = (album: Album, user: User) => album.owner === user.id || (!album.private && user.is_admin)
 // AlbumPrivacyPreview 是改私有之前显示的数：相册里我传的、别人传的（隐藏不了）、我传的里面也在共享相册里的、
@@ -866,11 +891,11 @@ export interface AlbumPrivacyPreview {
   in_shared: number
   hidden: number
 }
-export const getAlbumPrivacy = (id: string) => getJSON<AlbumPrivacyPreview>(`/api/albums/${id}/privacy`)
+export const getAlbumPrivacy = (id: string) => getJSON<AlbumPrivacyPreview>(`${BASE}/api/albums/${id}/privacy`)
 // setAlbumPrivacy 改私有 / 共享（给哪些人）；hide_mine 同时隐藏我传的；unhide 关掉隐藏时取消因为这个相册隐藏的照片
 export const setAlbumPrivacy = (id: string, p: Sharing & { hide_mine: boolean; unhide: boolean }) =>
-  send<Album>('PUT', `/api/albums/${id}/privacy`, p)
-export const coverUrl = (album: Album) => (album.cover ? `/api/assets/${album.cover}/thumbnail` : null)
+  send<Album>('PUT', `${BASE}/api/albums/${id}/privacy`, p)
+export const coverUrl = (album: Album) => (album.cover ? `${BASE}/api/assets/${album.cover}/thumbnail` : null)
 
 // ---- 人物（人脸识别）----
 
@@ -925,28 +950,28 @@ export interface FaceStatus {
   people: number
 }
 
-export const listPeople = () => getJSON<Person[]>('/api/people')
-export const renamePerson = (id: string, name: string) => send<void>('PATCH', `/api/people/${id}`, { name })
+export const listPeople = () => getJSON<Person[]>(withBase('/api/people'))
+export const renamePerson = (id: string, name: string) => send<void>('PATCH', `${BASE}/api/people/${id}`, { name })
 // setBirthday 设置生日（2024-05-01），空字符串是去掉
-export const setBirthday = (id: string, birthday: string) => send<void>('PATCH', `/api/people/${id}`, { birthday })
-export const personProfile = (id: string) => getJSON<PersonProfile>(`/api/people/${id}/profile`)
-export const assetThumbUrl = (assetId: string) => `/api/assets/${assetId}/thumbnail`
-export const assetPreviewUrl = (assetId: string) => `/api/assets/${assetId}/preview`
-export const faceStatus = () => getJSON<FaceStatus>('/api/faces/status')
-export const faceThumbUrl = (faceId: string) => `/api/faces/${faceId}/thumbnail`
+export const setBirthday = (id: string, birthday: string) => send<void>('PATCH', `${BASE}/api/people/${id}`, { birthday })
+export const personProfile = (id: string) => getJSON<PersonProfile>(`${BASE}/api/people/${id}/profile`)
+export const assetThumbUrl = (assetId: string) => `${BASE}/api/assets/${assetId}/thumbnail`
+export const assetPreviewUrl = (assetId: string) => `${BASE}/api/assets/${assetId}/preview`
+export const faceStatus = () => getJSON<FaceStatus>(withBase('/api/faces/status'))
+export const faceThumbUrl = (faceId: string) => `${BASE}/api/faces/${faceId}/thumbnail`
 // facePortraitUrl 是 3:4 的竖封面：带头发和肩膀，人物列表上用
-export const facePortraitUrl = (faceId: string) => `/api/faces/${faceId}/thumbnail?shape=portrait`
+export const facePortraitUrl = (faceId: string) => `${BASE}/api/faces/${faceId}/thumbnail?shape=portrait`
 
 // mergePeople 把 ids 里的几个人合成 into 一个人；name 给了时顺便改名（几个人名字不一样时用户选的那个）
 export const mergePeople = (ids: string[], into: string, name?: string) =>
-  send<void>('POST', '/api/people/merge', { ids, into, name })
+  send<void>('POST', withBase('/api/people/merge'), { ids, into, name })
 
 // MoveTarget 是把人脸挪到哪：null 是「不是这个人」（不归任何人），{ person } 是另一个人，{ newName } 是新建一个人
 export type MoveTarget = null | { person: string } | { newName: string }
 
 // moveFaces 把 from 这个人在这几张照片里的脸挪走，返回挪了几张脸
 export const moveFaces = (from: string, assetIds: string[], target: MoveTarget) =>
-  send<{ moved: number; to: string | null }>('POST', `/api/people/${from}/move`, {
+  send<{ moved: number; to: string | null }>('POST', `${BASE}/api/people/${from}/move`, {
     asset_ids: assetIds,
     ...(target && 'person' in target ? { to: target.person } : {}),
     ...(target && 'newName' in target ? { new: true, name: target.newName } : {}),
@@ -1001,24 +1026,24 @@ const localAI = (s: AIStatus): AIStatus => ({
     catalog: s.models.catalog?.map((m) => ({ ...m, label: modelLabel(m.label) })),
   },
 })
-export const aiStatus = () => getJSON<AIStatus>('/api/ai/status').then(localAI)
+export const aiStatus = () => getJSON<AIStatus>(withBase('/api/ai/status')).then(localAI)
 export const setAIEndpoint = (mode: 'builtin' | 'remote', url = '', token = '') =>
-  send<AIStatus>('PUT', '/api/ai/endpoint', { mode, url, token }).then(localAI)
-export const setAIDevice = (device: AIDevice) => send<AIStatus>('PUT', '/api/ai/device', { device }).then(localAI)
-export const setAITier = (tier: AITier | 'auto') => send<AIStatus>('PUT', '/api/ai/tier', { tier }).then(localAI)
+  send<AIStatus>('PUT', withBase('/api/ai/endpoint'), { mode, url, token }).then(localAI)
+export const setAIDevice = (device: AIDevice) => send<AIStatus>('PUT', withBase('/api/ai/device'), { device }).then(localAI)
+export const setAITier = (tier: AITier | 'auto') => send<AIStatus>('PUT', withBase('/api/ai/tier'), { tier }).then(localAI)
 export const deleteAIModel = (id: string) =>
-  send<AIStatus>('DELETE', `/api/ai/models/${encodeURIComponent(id)}`).then(localAI)
+  send<AIStatus>('DELETE', `${BASE}/api/ai/models/${encodeURIComponent(id)}`).then(localAI)
 // testAIEndpoint 不保存，只试一下填的地址连不连得上（令牌空着时用存着的）
 export const testAIEndpoint = (mode: 'builtin' | 'remote', url = '', token = '') =>
-  send<{ ok: boolean; version?: string; latency_ms?: number; error?: string }>('POST', '/api/ai/test', {
+  send<{ ok: boolean; version?: string; latency_ms?: number; error?: string }>('POST', withBase('/api/ai/test'), {
     mode,
     url,
     token,
   })
-export const setAIParallel = (parallel: number) => send<AIStatus>('PUT', '/api/ai/parallel', { parallel }).then(localAI)
-export const setAIThreads = (threads: number) => send<AIStatus>('PUT', '/api/ai/threads', { threads }).then(localAI)
+export const setAIParallel = (parallel: number) => send<AIStatus>('PUT', withBase('/api/ai/parallel'), { parallel }).then(localAI)
+export const setAIThreads = (threads: number) => send<AIStatus>('PUT', withBase('/api/ai/threads'), { threads }).then(localAI)
 export const downloadAIModel = (id: string) =>
-  send<AIStatus>('POST', `/api/ai/models/${encodeURIComponent(id)}/download`).then(localAI)
+  send<AIStatus>('POST', `${BASE}/api/ai/models/${encodeURIComponent(id)}/download`).then(localAI)
 
 // 设置 → 性能：同时处理几个任务（读元数据、缩略图）、AI 什么时候跑（idle 空闲时、always 随时、night 只在夜间时段）
 export type PerfSchedule = 'idle' | 'always' | 'night'
@@ -1040,8 +1065,8 @@ export interface PerfStatus {
   ai_running: boolean // AI 任务现在能不能跑
   ai_paused: string // 不能跑时为什么
 }
-export const perfStatus = () => getJSON<PerfStatus>('/api/perf')
-export const setPerf = (patch: Partial<PerfSettings>) => send<PerfStatus>('PUT', '/api/perf', patch)
+export const perfStatus = () => getJSON<PerfStatus>(withBase('/api/perf'))
+export const setPerf = (patch: Partial<PerfSettings>) => send<PerfStatus>('PUT', withBase('/api/perf'), patch)
 
 // 还没做完的后台任务，按组（import 导入照片：读信息、缩略图；ai AI 识别：人脸、内容、文字），按照片算（页面顶上的任务图标）
 export interface ActiveJobs {
@@ -1051,7 +1076,7 @@ export interface ActiveJobs {
   failed: number // 这一批里失败的任务
   eta: number | null // 预计还要多少秒，算不准时是 null
 }
-export const activeJobs = () => getJSON<ActiveJobs[]>('/api/jobs/active')
+export const activeJobs = () => getJSON<ActiveJobs[]>(withBase('/api/jobs/active'))
 
 // 版本号和系统更新（设置 → 系统更新）：GitHub 上比现在新的版本，新的在前，notes 是那一版的更新说明（Markdown，中文），
 // translations 是官网上的译文，按语言一条对一条（取不到官网时没有）
@@ -1072,9 +1097,9 @@ export interface UpdateStatus {
   checked_at?: string
   error?: string
 }
-export const serverVersion = () => getJSON<{ version: string }>('/api/version')
+export const serverVersion = () => getJSON<{ version: string }>(withBase('/api/version'))
 export const updateStatus = (refresh = false) =>
-  getJSON<UpdateStatus>(`/api/system/update${refresh ? '?refresh=1' : ''}`).then((u) => ({
+  getJSON<UpdateStatus>(`${BASE}/api/system/update${refresh ? '?refresh=1' : ''}`).then((u) => ({
     ...u,
     error: u.error && translate(u.error),
   }))

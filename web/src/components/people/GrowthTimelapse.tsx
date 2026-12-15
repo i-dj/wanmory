@@ -7,6 +7,9 @@ import { TrackPlayer, trackFor } from '@/lib/musicLibrary'
 import { eyeTransform, type Frame } from '@/lib/timelapse'
 import { showAlert } from '@/lib/dialog'
 import { t as tr } from '@/i18n'
+import { BASE, useImmersive } from '@/lib/base'
+import { useKeepAwake } from '@/lib/keepAwake'
+import { useSystemClose } from '@/lib/systemClose'
 
 // 画在视频上的字和网页用同一套字体（index.css 的 --font-sans）
 const font = () => getComputedStyle(document.documentElement).getPropertyValue('--font-sans').trim() || 'sans-serif'
@@ -28,9 +31,21 @@ export default function GrowthTimelapse({
   title: string // 录下来的视频文件名用
   onClose: () => void
 }) {
+  useImmersive()
   const canvas = useRef<HTMLCanvasElement>(null)
   const images = useImages(frames)
   const [playing, setPlaying] = useState(true)
+  useKeepAwake(playing)
+  // 打开时进全屏（iPad、电脑上能盖住浏览器的地址栏；iPhone 的 Safari 不支持），关掉时退出来
+  const root = useRef<HTMLDivElement>(null)
+  useSystemClose(root, onClose)
+  useEffect(() => {
+    const el = root.current
+    if (el && document.fullscreenEnabled && !document.fullscreenElement) void el.requestFullscreen().catch(() => {})
+    return () => {
+      if (el && document.fullscreenElement === el) void document.exitFullscreen()
+    }
+  }, [])
   const [speed, setSpeed] = useState<Speed>('normal')
   const [musicOn, setMusicOn] = useState(true)
   const [recording, setRecording] = useState(false)
@@ -183,6 +198,7 @@ export default function GrowthTimelapse({
   const progress = frames.length > 1 ? index / (frames.length - 1) : 1
   return createPortal(
     <div
+      ref={root}
       role="dialog"
       aria-label={tr('成长延时')}
       className="theme-dark fixed inset-0 z-45 bg-black text-white select-none"
@@ -190,9 +206,11 @@ export default function GrowthTimelapse({
       <canvas ref={canvas} className="absolute inset-0 size-full" onClick={toggle} />
 
       <div className="absolute top-4 right-4 left-4 flex items-center gap-2">
-        <RoundButton label={tr('关闭')} onClick={onClose}>
-          <X className="size-5" />
-        </RoundButton>
+        <span className="under-system-close">
+          <RoundButton label={tr('关闭')} onClick={onClose}>
+            <X className="size-5" />
+          </RoundButton>
+        </span>
         <div className="ml-auto flex items-center gap-2">
           {recording ? (
             <span className="flex items-center gap-2 rounded-full bg-black/50 px-4 py-2 text-body backdrop-blur-xl">
@@ -370,7 +388,7 @@ function useImages(frames: Frame[]) {
         loadNext()
       }
       img.onerror = loadNext
-      img.src = `/api/assets/${frames[k].moment.asset}/preview`
+      img.src = `${BASE}/api/assets/${frames[k].moment.asset}/preview`
     }
     for (let n = 0; n < PRELOAD; n++) loadNext()
     return () => {

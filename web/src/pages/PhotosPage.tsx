@@ -1,7 +1,8 @@
-import { CircleUserRound, Info, Play } from 'lucide-react'
+import { CalendarX, CircleUserRound, Images, Info, Play, SearchX } from 'lucide-react'
 import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import AddPhotosButton from '@/components/albums/AddPhotosButton'
+import EmptyState from '@/components/ui/EmptyState'
 import AlbumHero from '@/components/albums/AlbumHero'
 import type { InfoTarget } from '@/components/photos/AssetTile'
 import DatePicker, { type DateRange } from '@/components/photos/DatePicker'
@@ -59,15 +60,18 @@ import {
   type MoveTarget,
   type Person,
   purgeAssets,
+  purgePreview,
   updateAssets,
 } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { unlockAudio } from '@/lib/musicLibrary'
 import { formatCounts } from '@/lib/format'
 import { groupByDay, groupByMonth, type Section } from '@/lib/groups'
-import { showAlert, showError } from '@/lib/dialog'
+import { askConfirm, showAlert, showError } from '@/lib/dialog'
 import { albumAddPath, albumPath, LIBRARY, personPath, type Route, type View } from '@/lib/views'
 import { t } from '@/i18n'
+import { EMBEDDED } from '@/lib/base'
+import { canImport, importFolder, pickHostFolder } from '@/lib/nasImport'
 
 const BUSY_DELAY = 300 // 批量操作超过这么久（毫秒）才把工具栏按钮变灰
 
@@ -331,18 +335,62 @@ export default function PhotosPage({
   const selectedIds = () => [...selection.selected]
   const applyTo = (ids: string[], patch: AssetPatch) =>
     run(async () => {
-      applyChanges(await updateAssets(ids, patch)) // 删除、隐藏了的从列表里拿掉，选中的也跟着拿掉
+      // 放进最近删除、隐藏：照片先在页面上淡出消失（和永久删除一样），请求同时在后台发，淡出完再把列表更新
+      const request = updateAssets(ids, patch)
+      if (patch.deleted !== undefined || patch.hidden !== undefined) {
+        setLeaving(new Set(ids))
+        await Promise.all([request.catch(() => undefined), new Promise((r) => window.setTimeout(r, 220))])
+        setLeaving(undefined)
+      }
+      applyChanges(await request) // 删除、隐藏了的从列表里拿掉，选中的也跟着拿掉
       void refresh()
       const n = ids.length
-      if (patch.deleted === true) toast.show(t('已删除 {n} 项，可以在「最近删除」里恢复', { n }))
+      if (patch.deleted === true) toast.show(t('已删除 {n} 项，可以在最近删除里恢复', { n }))
       else if (patch.deleted === false) toast.show(t('已恢复 {n} 项', { n }))
       else if (patch.hidden === true) toast.show(t('已隐藏 {n} 项', { n }))
       else if (patch.hidden === false) toast.show(t('已取消隐藏 {n} 项', { n }))
     })
+  // 从文件导入（内嵌进 YesNAS）：YesNAS 弹出选文件夹的窗口、检查权限、在后台导入；这里发指令，
+  // 之后隔一阵刷新几次，导进来的照片陆续显示出来
+  const [nasImport, setNasImport] = useState(false)
+  useEffect(() => {
+    if (EMBEDDED) void canImport().then(setNasImport)
+  }, [])
+  const importFromNas = async (target: Album) => {
+    const path = await pickHostFolder(t('选择要导入的文件夹'))
+    if (!path) return
+    try {
+      await importFolder(target.id, path)
+    } catch (e) {
+      showError(t('导入没有成功'), e)
+      return
+    }
+    toast.show(t('已开始导入，可在后台任务中查看进度。'))
+    // 导进来一张就显示一张：每隔几秒取一次新的，一分钟都没有新增了（导完了）就停，最多看半个小时
+    window.clearTimeout(importPoll.current)
+    const started = Date.now()
+    let seen = countRef.current
+    let lastGrowth = started
+    const tick = async () => {
+      await refreshRef.current()
+      onAlbumsChanged()
+      if (countRef.current !== seen) {
+        seen = countRef.current
+        lastGrowth = Date.now()
+      }
+      if (Date.now() - lastGrowth < 60_000 && Date.now() - started < 30 * 60_000)
+        importPoll.current = window.setTimeout(() => void tick(), 2500)
+    }
+    importPoll.current = window.setTimeout(() => void tick(), 1500)
+  }
+  const importPoll = useRef(0)
+  useEffect(() => () => window.clearTimeout(importPoll.current), [])
+  const countRef = useRef(0)
+  countRef.current = timeline.assets.length
   const addTo = (target: Album, ids: string[]) =>
     run(async () => {
       await addToAlbum(target.id, ids)
-      toast.show(t('已添加到「{name}」', { name: target.name }))
+      toast.show(t('已添加到{name}', { name: target.name }))
       onAlbumsChanged()
     })
   const removeFrom = (target: Album, ids: string[]) =>
@@ -367,28 +415,58 @@ export default function PhotosPage({
       const to = target && 'person' in target ? people.find((p) => p.id === target.person) : null
       toast.show(
         target === null
-          ? t('已从「{v0}」移除 {length} 张', { v0: person.name || t('这个人'), length: ids.length })
+          ? t('已从{v0}移除 {length} 张', { v0: person.name || t('这个人'), length: ids.length })
           : to
-            ? t('已移到「{v0}」', { v0: to.name || t('未命名的人') })
+            ? t('已移到{v0}', { v0: to.name || t('未命名的人') })
             : t('已移到一个新的人物（{moved} 张脸）', { moved: res.moved }),
       )
     })
   // 「最近删除」里永久删除：选中的几张（ids），或者不传就是全部。原始文件也从磁盘上删掉
-  const purge = (ids?: string[]) =>
-    run(async () => {
-      const res = await purgeAssets(ids)
-      if (ids) timeline.removeIds(ids)
-      else await timeline.reload()
-      void refresh()
-      toast.show(
-        res.failed_files > 0
-          ? t('已永久删除 {deleted} 项，有 {failed_files} 个文件没能从磁盘上删掉', {
+  // 点了删除：照片先在页面上淡出消失，数据库和磁盘上的文件在后台删（成千上万张时要十几秒，不让人等着）；
+  // 后台删失败了再提示，并把列表重新加载回来
+  const [leaving, setLeaving] = useState<ReadonlySet<string> | undefined>()
+  const purge = async (ids?: string[]) => {
+    // 来自照片来源、并且能写的文件夹里的照片：问一句要不要连原文件一起删（默认只从相册里去掉，原文件留着）
+    let withOriginals = false
+    try {
+      const p = await purgePreview(ids)
+      if (p.deletable > 0) {
+        withOriginals = await askConfirm(t('同时删除原文件？'), {
+          message:
+            t('其中 {n} 张来自你添加的文件夹。选「同时删除」会把这些原文件从磁盘上删掉，不能恢复；选「只从相册删除」，原文件留在文件夹里。', { n: p.deletable }) +
+            (p.others > 0 ? ' ' + t('还有 {m} 位成员也添加了这个文件夹，他们的相册里这些照片也会找不到原文件。', { m: p.others }) : ''),
+          confirmLabel: t('同时删除'),
+          cancelLabel: t('只从相册删除'),
+          danger: true,
+        })
+      }
+    } catch {
+      /* 问不到就只从相册里删，原文件留着 */
+    }
+    const gone = ids ?? timeline.assets.map((a) => a.id)
+    setLeaving(new Set(gone))
+    await new Promise((r) => window.setTimeout(r, 220))
+    timeline.removeIds(gone)
+    setLeaving(undefined)
+    void (async () => {
+      try {
+        const res = await purgeAssets(ids, withOriginals)
+        if (!ids) await timeline.reload() // 「全部永久删除」：连没加载出来的也删了，重新看一遍
+        void refresh()
+        if (res.failed_files > 0)
+          toast.show(
+            t('已永久删除 {deleted} 项，有 {failed_files} 个文件没能从磁盘上删掉', {
               deleted: res.deleted,
               failed_files: res.failed_files,
-            })
-          : t('已永久删除 {deleted} 项', { deleted: res.deleted }),
-      )
-    })
+            }),
+          )
+      } catch (e) {
+        showError(t('操作没有成功'), e)
+        await timeline.reload()
+        void refresh()
+      }
+    })()
+  }
   // 按数字键 1–5 标星、0 清除：大图查看器开着时标当前那张，不然标选中的几张，标完弹一个提示
   const rateByKey = (rating: number) => {
     const ids = viewing ? [viewerCurrent.current ?? viewing] : selectedIds()
@@ -507,7 +585,9 @@ export default function PhotosPage({
         ref={toolbarRef}
         layout={layout}
         title={picking ? t('添加到「{name}」', { name: picking.name }) : pageTitle(view, range.value)}
-        hideTitle={!!heroPick} // 相册名和数量写在横幅上
+        // 相册名和数量写在横幅上；内嵌进 YesNAS 时图库不写标题（左边菜单亮着「图库」），只留数量
+        empty={filter.view === 'deleted' && total === 0}
+        hideTitle={!!heroPick || (EMBEDDED && view.path === LIBRARY.path && !picking && !range.value)}
         subtitle={picking ? t('点选或拖框选择照片') : status.summary ? pageSubtitle(view, status.summary) : ''}
         // 人物的照片：标题的位置换成头像、名字、统计和四个标签
         hero={
@@ -553,6 +633,7 @@ export default function PhotosPage({
               onAutoOpened={onAutoAdded}
               onPickFromLibrary={() => navigate(albumAddPath(album.id))}
               onFiles={addFiles}
+              onImportFolder={nasImport ? () => void importFromNas(album) : undefined}
             />
           ) : filter.view === 'deleted' ? (
             total > 0 && (
@@ -633,13 +714,25 @@ export default function PhotosPage({
       )}
       {timeline.error && <p className="mt-6 text-body text-danger">{timeline.error}</p>}
       {empty && (
-        <p className="mt-6 text-body text-muted">
-          {range.value
-            ? t('{label}没有照片。', { label: range.value.label })
-            : filter.kinds || filter.uploaders
-              ? t('没有符合筛选条件的照片。')
-              : view.empty}
-        </p>
+        <EmptyState
+          icon={range.value ? CalendarX : picking || filter.kinds || filter.uploaders ? SearchX : Images}
+          title={
+            range.value
+              ? t('{label}没有照片', { label: range.value.label })
+              : picking
+                ? t('没有可以添加的照片')
+                : filter.kinds || filter.uploaders
+                  ? t('没有符合筛选条件的照片')
+                  : EMBEDDED || album
+                    ? t('还没有照片')
+                    : view.empty
+          }
+          hint={
+            picking && !range.value && !(filter.kinds || filter.uploaders)
+              ? t('已经在相册里的不列出来；别人分享给你的照片放不进共享相册，也不列出来。')
+              : undefined
+          }
+        />
       )}
 
       <PhotoGrid
@@ -652,6 +745,7 @@ export default function PhotosPage({
         mosaic={!picking && !!(view.filter.person || view.filter.album)}
         markHidden={view.filter.view !== 'hidden'}
         selected={selection.selected}
+        leaving={leaving}
         onVisibleChange={setVisible}
         // 给相册挑照片时单击是选上 / 取消，不打开大图
         onOpen={
@@ -691,7 +785,7 @@ export default function PhotosPage({
       {dragging && <DropOverlay />}
       {infoShown && infoAsset && (
         // 浮在网格右边；点信息栏里面不取消选择
-        <div data-keep-selection className="fixed inset-y-0 right-0 z-36 flex">
+        <div data-keep-selection className="below-host fixed inset-y-0 right-0 z-36 flex">
           <PhotoInfoPanel
             key={infoAsset.id} // 换了一张就整个重来：地图、编辑框、滚动位置都不留上一张的
             asset={infoAsset}

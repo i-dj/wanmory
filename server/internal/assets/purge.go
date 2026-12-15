@@ -84,7 +84,9 @@ func removeFiles(files []string, res *PurgeResult) {
 // PurgeDeleted 永久删除「最近删除」里的照片：ids 为空时是全部，不为空时只删这些（不在「最近删除」里的跳过）。
 // 先在一个事务里删掉数据库记录（相册里的、任务、语义向量跟着级联删除），提交后再删原始文件、缩略图和预览图。
 // owner 不为空时只删这个人传的（成员清空自己的「最近删除」）；viewer 是谁在删，只删他看得到的（管理员也一样）
-func (s *Store) PurgeDeleted(ctx context.Context, ids []uuid.UUID, owner *uuid.UUID, viewer uuid.UUID) (PurgeResult, error) {
+// deleteFrom 是允许连原文件一起删的来源（来源编号 → 来源的文件夹）：只有这些来源里的照片，原文件才会被删掉，
+// 别的来源里的照片永久删除时原文件留着。只删文件本身，不会顺手删空文件夹
+func (s *Store) PurgeDeleted(ctx context.Context, ids []uuid.UUID, owner *uuid.UUID, viewer uuid.UUID, deleteFrom map[uuid.UUID]string) (PurgeResult, error) {
 	var res PurgeResult
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -101,20 +103,26 @@ func (s *Store) PurgeDeleted(ctx context.Context, ids []uuid.UUID, owner *uuid.U
 		args = append(args, *owner)
 		query += fmt.Sprintf(` AND uploaded_by = $%d`, len(args))
 	}
-	rows, err := tx.QueryContext(ctx, query+` RETURNING original_path, thumbnail_path, preview_path`, args...)
+	rows, err := tx.QueryContext(ctx, query+` RETURNING original_path, thumbnail_path, preview_path, source_id`, args...)
 	if err != nil {
 		return res, err
 	}
-	var files []string
+	var files, originals []string
 	for rows.Next() {
 		var orig string
 		var thumb, preview *string
-		if err := rows.Scan(&orig, &thumb, &preview); err != nil {
+		var source *uuid.UUID
+		if err := rows.Scan(&orig, &thumb, &preview, &source); err != nil {
 			rows.Close()
 			return res, err
 		}
 		res.Assets++
-		files = append(files, orig)
+		switch {
+		case source == nil:
+			files = append(files, orig)
+		case deleteFrom[*source] != "" && within(deleteFrom[*source], orig):
+			originals = append(originals, orig) // 来源里的照片：默认原文件留着，只有主人选了「同时删除原文件」才删
+		}
 		for _, p := range []*string{thumb, preview} {
 			if p != nil {
 				files = append(files, *p)
@@ -131,6 +139,20 @@ func (s *Store) PurgeDeleted(ctx context.Context, ids []uuid.UUID, owner *uuid.U
 	}
 	res.store = s
 	removeFiles(files, &res)
+	for _, f := range originals {
+		if st, err := os.Lstat(f); err == nil && !st.Mode().IsRegular() {
+			res.Failed = append(res.Failed, f) // 符号链接、目录之类，不动
+			continue
+		}
+		switch err := os.Remove(f); {
+		case err == nil:
+			res.Removed++
+		case errors.Is(err, fs.ErrNotExist):
+			res.Missing++
+		default:
+			res.Failed = append(res.Failed, f)
+		}
+	}
 	return res, nil
 }
 
@@ -148,7 +170,7 @@ func purgeRows(ctx context.Context, db *sql.DB, res *PurgeResult) ([]string, err
 	}
 	rows, err := tx.QueryContext(ctx, `
 		SELECT original_path, thumbnail_path, preview_path,
-		       EXISTS (SELECT 1 FROM library_files l WHERE l.path = original_path)
+		       source_id IS NOT NULL OR EXISTS (SELECT 1 FROM library_files l WHERE l.path = original_path)
 		FROM assets`)
 	if err != nil {
 		return nil, err

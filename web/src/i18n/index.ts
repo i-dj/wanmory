@@ -7,6 +7,8 @@
 // 没选过跟着浏览器的语言，浏览器的语言不在支持的里面时用英文。
 // 换语言时重新加载页面（t() 在渲染时取当前语言，不用到处订阅）
 
+import { EMBEDDED } from '@/lib/base'
+
 export const LOCALES = ['en', 'zh-CN', 'zh-TW', 'ja', 'ko', 'de', 'fr', 'es', 'pt-BR', 'ru', 'it', 'vi'] as const
 export type Locale = (typeof LOCALES)[number]
 
@@ -56,6 +58,16 @@ export function browserLocale(): Locale {
   return 'en'
 }
 
+// hostLocale：内嵌进 YesNAS 时跟着 YesNAS 的界面语言（它写在自己的 <html lang> 上），不是内嵌时是 null
+function hostLocale(): Locale | null {
+  if (!EMBEDDED || window.parent === window) return null
+  try {
+    return matchLocale(window.parent.document.documentElement.lang || '')
+  } catch {
+    return null
+  }
+}
+
 // savedLocale：自己选过的语言；没选过是 ''（跟着浏览器）
 export function savedLocale(): Locale | '' {
   try {
@@ -68,7 +80,7 @@ export function savedLocale(): Locale | '' {
 
 // initI18n：页面一开始、渲染之前调用一次，把要用的翻译表加载好
 export async function initI18n() {
-  current = savedLocale() || browserLocale()
+  current = hostLocale() || savedLocale() || browserLocale()
   const load = async (l: string) => (await catalogs[`./locales/${l}.json`]?.())?.default ?? {}
   if (current !== 'zh-CN') [dict, fallback] = await Promise.all([load(current), current === 'en' ? {} : load('en')])
   plural = new Intl.PluralRules(current)

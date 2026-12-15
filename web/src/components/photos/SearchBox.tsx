@@ -122,7 +122,7 @@ export default function SearchBox({
     <div ref={root} onKeyDown={onKeyDown} className="relative w-full max-w-[532px]">
       <div
         className={cx(
-          'flex h-9.5 items-center gap-2 rounded-full border bg-surface px-4 shadow-[0_1px_2px_rgba(30,24,20,0.04)] transition-colors',
+          'flex h-9.5 items-center gap-2 rounded-full border bg-surface px-4 transition-colors',
           open ? 'border-accent' : 'border-line hover:border-line-strong',
         )}
         onClick={() => input.current?.focus()}

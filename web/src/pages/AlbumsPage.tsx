@@ -2,6 +2,7 @@ import PageHeader from '@/components/layout/PageHeader'
 import { ALBUM_GRID } from '@/components/ui/CoverCard'
 import { ImageIcon, Lock, Plus, Sparkles } from 'lucide-react'
 import { useState } from 'react'
+import EmptyState from '@/components/ui/EmptyState'
 import { cx } from '@/lib/cx'
 import AlbumMenu from '@/components/albums/AlbumMenu'
 import CoverPicker from '@/components/albums/CoverPicker'
@@ -13,6 +14,7 @@ import { uploadQueue } from '@/lib/uploads'
 import { useCurrentUser } from '@/lib/session'
 import { albumPath } from '@/lib/views'
 import { t } from '@/i18n'
+import { withBase } from '@/lib/base'
 
 // AlbumsPage 是「相册」：所有相册一张张方形封面卡片，名字和张数写在封面下方。
 // 点卡片打开相册；鼠标移上去右上角出现「…」，在卡片上右键也是同一个菜单（修改封面、重命名 / 智能相册的条件、删除）。
@@ -57,12 +59,11 @@ export default function AlbumsPage({
       />
 
       {albums && albums.length === 0 && (
-        <div className="mt-16 flex flex-col items-center text-center text-muted">
-          <ImageIcon className="size-12" strokeWidth={1.2} />
-          <p className="mt-3 max-w-md text-body">
-            {t('还没有相册。点右上角「新建相册」，或者在图库里选中照片后放进新相册。')}
-          </p>
-        </div>
+        <EmptyState
+          icon={ImageIcon}
+          title={t('还没有相册')}
+          hint={t('点右上角「新建相册」，或者在图库里选中照片后放进新相册。')}
+        />
       )}
 
       <ul className={cx('mt-6', ALBUM_GRID)}>
@@ -96,7 +97,7 @@ export default function AlbumsPage({
             className="group relative"
           >
             <a
-              href={albumPath(album.id)}
+              href={withBase(albumPath(album.id))}
               onClick={(e) => {
                 e.preventDefault()
                 navigate(albumPath(album.id))
@@ -115,12 +116,18 @@ export default function AlbumsPage({
                     className="size-full object-cover transition-transform duration-300 group-hover:scale-105"
                   />
                 ) : (
-                  <ImageIcon className="m-auto size-full p-10 text-muted" strokeWidth={1.2} />
+                  <span className="flex size-full items-center justify-center bg-radial from-accent/10 to-transparent to-75%">
+                    {album.kind === 'smart' ? (
+                      <Sparkles className="size-14 text-accent/50" strokeWidth={1.1} />
+                    ) : (
+                      <ImageIcon className="size-14 text-muted/50" strokeWidth={1.1} />
+                    )}
+                  </span>
                 )}
                 {/* 拖着文件停在这个封面上：盖一层提示，松开就传进这个相册 */}
                 {dropOn === album.id && (
                   <span className="absolute inset-0 flex items-center justify-center rounded-[16px] border-2 border-dashed border-accent bg-page/75 px-3 text-center text-body font-medium">
-                    {t('松开放进「{name}」', { name: album.name })}
+                    {t('松开放进{name}', { name: album.name })}
                   </span>
                 )}
                 {/* 私有相册：封面左上角一把锁 */}
@@ -136,12 +143,12 @@ export default function AlbumsPage({
               {/* 名字和张数在封面下方 */}
               <span className="mt-3 block px-0.5">
                 <span className="flex items-center gap-1.5">
-                  <span className="truncate text-[17px] font-semibold">{album.name}</span>
+                  <span className="truncate text-body font-medium">{album.name}</span>
                   {album.kind === 'smart' && (
-                    <Sparkles className="size-4 shrink-0 text-accent" strokeWidth={2} aria-label={t('智能相册')} />
+                    <Sparkles className="size-3.5 shrink-0 text-accent" strokeWidth={2} aria-label={t('智能相册')} />
                   )}
                 </span>
-                <span className="mt-0.5 block truncate text-body text-muted tabular-nums">
+                <span className="mt-0.5 block truncate text-caption text-muted tabular-nums">
                   {t('{n} 项', { n: album.count })}
                   {album.owner && album.owner !== user.id && album.owner_name && ` · ${album.owner_name}`}
                 </span>
@@ -149,7 +156,7 @@ export default function AlbumsPage({
             </a>
             {/* 「…」在封面右上角：深色圆底，白色三个点 */}
             {!guest && (
-              <div className="absolute top-2 right-2 rounded-full bg-black/45 opacity-0 backdrop-blur-md transition-opacity group-hover:opacity-100 focus-within:opacity-100 has-[[aria-expanded=true]]:opacity-100 [&_button]:text-white [&_button:hover]:bg-white/20">
+              <div className="absolute top-2 right-2 rounded-full bg-black/45 opacity-0 backdrop-blur-md transition-opacity group-hover:opacity-100 pointer-coarse:opacity-100 focus-within:opacity-100 has-[[aria-expanded=true]]:opacity-100 [&_button]:text-white [&_button:hover]:bg-white/20">
                 <AlbumMenu
                   album={album}
                   visible={false}

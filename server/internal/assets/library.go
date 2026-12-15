@@ -132,7 +132,7 @@ func (s *Service) importLibraryFile(ctx context.Context, path string) (bool, err
 		return false, err
 	}
 	if _, err := s.store.FindByChecksum(ctx, sum); err == nil {
-		return false, s.store.rememberLibraryFile(ctx, path, nil)
+		return false, s.store.rememberLibraryFile(ctx, nil, path, nil)
 	} else if !errors.Is(err, ErrNotFound) {
 		return false, err
 	}
@@ -148,11 +148,11 @@ func (s *Service) importLibraryFile(ctx context.Context, path string) (bool, err
 	if err := s.insertWithJob(ctx, a); err != nil {
 		return false, err
 	}
-	return true, s.store.rememberLibraryFile(ctx, path, &a.ID)
+	return true, s.store.rememberLibraryFile(ctx, nil, path, &a.ID)
 }
 
 func (s *Store) libraryPaths(ctx context.Context) (map[string]bool, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT path FROM library_files`)
+	rows, err := s.db.QueryContext(ctx, `SELECT path FROM library_files WHERE source_id IS NULL`)
 	if err != nil {
 		return nil, err
 	}
@@ -168,9 +168,10 @@ func (s *Store) libraryPaths(ctx context.Context) (map[string]bool, error) {
 	return seen, rows.Err()
 }
 
-func (s *Store) rememberLibraryFile(ctx context.Context, path string, asset any) error {
+// rememberLibraryFile 记下扫到过这个文件；source 为空的是老的全局照片目录
+func (s *Store) rememberLibraryFile(ctx context.Context, source *uuid.UUID, path string, asset any) error {
 	_, err := s.db.ExecContext(ctx, `
-		INSERT INTO library_files (path, asset_id) VALUES ($1, $2) ON CONFLICT (path) DO NOTHING`, path, asset)
+		INSERT INTO library_files (source_id, path, asset_id) VALUES ($1, $2, $3) ON CONFLICT (source_id, path) DO NOTHING`, source, path, asset)
 	return err
 }
 

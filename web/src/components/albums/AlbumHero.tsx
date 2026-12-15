@@ -64,7 +64,7 @@ export default function AlbumHero({
               </>
             )}
           </p>
-          <h2 className="mt-1 truncate text-[28px] leading-tight font-bold tracking-tight md:text-[34px]">
+          <h2 className="mt-1 truncate text-title leading-tight font-semibold">
             {album.name}
           </h2>
           <p className="mt-1 truncate text-body text-white/85 tabular-nums">{summary || ' '}</p>

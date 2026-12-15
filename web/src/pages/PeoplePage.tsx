@@ -5,11 +5,13 @@ import { useEffect, useState } from 'react'
 import DialogButton from '@/components/ui/DialogButton'
 import Modal, { DialogActions } from '@/components/ui/Modal'
 import { facePortraitUrl, faceStatus, type FaceStatus, mergePeople, type Person, renamePerson } from '@/lib/api'
+import EmptyState from '@/components/ui/EmptyState'
 import { cx } from '@/lib/cx'
 import { personPath } from '@/lib/views'
 import { showError } from '@/lib/dialog'
 import { useCurrentUser } from '@/lib/session'
 import { t } from '@/i18n'
+import { withBase } from '@/lib/base'
 
 const IDLE_POLL_MS = 15000 // 没在识别时多久问一次（又传了照片能接上）
 const POLL_MS = 4000 // 还在识别时多久刷新一次进度和人物
@@ -54,21 +56,22 @@ export default function PeoplePage({
       <PageHeader title={t('人物')} subtitle={status ? statusLine(status) : ''} />
 
       {people && people.length === 0 && (
-        <div className="mt-16 flex flex-col items-center text-center text-muted">
-          <UserRound className="size-12" strokeWidth={1.2} />
-          <p className="mt-3 text-body">
-            {status && status.pending > 0
-              ? t('正在找照片里的人脸，同一个人出现几次以后就会出现在这里。')
-              : t('还没有认出人物。同一个人至少要在 2 张照片里出现，才会单独列出来。')}
-          </p>
-        </div>
+        <EmptyState
+          icon={UserRound}
+          title={status && status.pending > 0 ? t('正在找照片里的人脸') : t('还没有认出人物')}
+          hint={
+            status && status.pending > 0
+              ? t('同一个人出现几次以后就会出现在这里。')
+              : t('同一个人至少要在 2 张照片里出现，才会单独列出来。')
+          }
+        />
       )}
 
       <ul className={cx('mt-6', PEOPLE_GRID)}>
         {people?.map((p) => (
           <li key={p.id} className="group">
             <a
-              href={personPath(p.id)}
+              href={withBase(personPath(p.id))}
               onClick={(e) => {
                 e.preventDefault()
                 navigate(personPath(p.id))
@@ -91,7 +94,7 @@ export default function PeoplePage({
             {/* 照片下方：名字（可以改）和照片张数 */}
             <div className="mt-3 px-0.5">
               <PersonName person={p} readOnly={guest} onRename={(name) => rename(p, name)} />
-              <div className="mt-0.5 truncate text-body text-muted tabular-nums">{t('{n} 项', { n: p.assets })}</div>
+              <div className="mt-0.5 truncate text-caption text-muted tabular-nums">{t('{n} 项', { n: p.assets })}</div>
             </div>
           </li>
         ))}
@@ -130,9 +133,9 @@ function PersonName({
   const [name, setName] = useState(person.name)
   if (readOnly)
     return person.name ? (
-      <div className="h-6 truncate text-[17px] font-semibold">{person.name}</div>
+      <div className="h-6 truncate text-body font-medium">{person.name}</div>
     ) : (
-      <div className="h-6 text-[17px] text-muted">{t('未命名')}</div>
+      <div className="h-6 text-body text-muted">{t('未命名')}</div>
     )
   const save = async () => {
     setEditing(false)
@@ -157,7 +160,7 @@ function PersonName({
             setEditing(false)
           }
         }}
-        className="-mx-1.5 block h-6 w-[calc(100%+0.75rem)] rounded-control bg-surface px-1.5 text-[17px] font-semibold ring-2 ring-accent/50 outline-none placeholder:text-muted"
+        className="-mx-1.5 block h-6 w-[calc(100%+0.75rem)] rounded-control bg-surface px-1.5 text-body font-medium ring-2 ring-accent/50 outline-none placeholder:text-muted"
       />
     )
   }
@@ -169,7 +172,7 @@ function PersonName({
         setEditing(true)
       }}
       className={cx(
-        'block h-6 max-w-full truncate rounded-item text-left text-[17px] font-semibold hover:underline',
+        'block h-6 max-w-full truncate rounded-item text-left text-body font-medium hover:underline',
         !person.name && 'font-normal text-muted',
       )}
     >

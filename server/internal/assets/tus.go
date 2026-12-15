@@ -32,6 +32,7 @@ import (
 //
 //	Wanmory-Asset-Id:  照片 ID
 //	Wanmory-Duplicate: true（内容和已有照片相同，返回的是已有的那张）
+//	Upload-Duplicate:  和上面一样的结果，通用的名字（YesNAS 代人导入的代码里不能出现应用名，认这个）
 //
 // 入库后上传记录再保留一天：客户端如果没收到最后的响应（例如正好在这时暂停或断网），
 // 重新连上时 HEAD 会告诉它已经传完，并带上同样的结果头，不用从头再传。
@@ -115,6 +116,7 @@ func (w *finishedHeaderWriter) WriteHeader(status int) {
 		if done, ok := readFinished(w.bin); ok && status == http.StatusOK {
 			w.Header().Set("Wanmory-Asset-Id", done.AssetID)
 			w.Header().Set("Wanmory-Duplicate", strconv.FormatBool(done.Duplicate))
+			w.Header().Set("Upload-Duplicate", strconv.FormatBool(done.Duplicate)) // 同样的结果，给不能用应用名的客户端（YesNAS 代人导入）
 		}
 	}
 	w.ResponseWriter.WriteHeader(status)
@@ -278,6 +280,7 @@ func (s *Service) finishUpload(hook tusd.HookEvent) (tusd.HTTPResponse, error) {
 	return tusd.HTTPResponse{Header: tusd.HTTPHeader{
 		"Wanmory-Asset-Id":  done.AssetID,
 		"Wanmory-Duplicate": strconv.FormatBool(done.Duplicate),
+		"Upload-Duplicate":  strconv.FormatBool(done.Duplicate), // 同上，通用的名字
 	}}, nil
 }
 

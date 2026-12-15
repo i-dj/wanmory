@@ -81,7 +81,7 @@ export default function DeleteConfirm({
               {permanent ? t('永久删除 {what}？', { what }) : t('删除 {what}？', { what })}
             </h2>
             <p className="mt-1 text-caption text-muted">
-              {permanent ? t('原始文件也会从磁盘上删除，无法恢复') : t('可在「最近删除」中恢复')}
+              {permanent ? t('原始文件也会从磁盘上删除，无法恢复') : t('可在最近删除中恢复')}
             </p>
             <div className="mt-5 grid grid-cols-2 gap-2.5">
               <DialogButton onClick={onClose}>{t('取消')}</DialogButton>

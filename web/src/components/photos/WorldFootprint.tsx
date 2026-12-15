@@ -106,13 +106,21 @@ export default function WorldFootprint({
       alive = false
     }
   }, [])
+  // 去过哪些国家：城市的名字一个个查到时 cities 会换好几次，但去过的国家没变，不重画轮廓（重画会闪一下）
+  const visitedKey = useMemo(
+    () =>
+      world
+        ? world.countries.features
+            .filter((f) => cities.some((c) => contains(f, c.lat, c.lon)))
+            .map((f) => f.properties.name)
+            .sort()
+            .join('\u0000')
+        : '',
+    [world, cities],
+  )
   useEffect(() => {
     if (!map || !world) return
-    const visited = new Set(
-      world.countries.features
-        .filter((f) => cities.some((c) => contains(f, c.lat, c.lon)))
-        .map((f) => f.properties.name),
-    )
+    const visited = new Set(visitedKey ? visitedKey.split('\u0000') : [])
     const layer = L.geoJSON(world.countries, {
       interactive: false,
       style: (f) => ({
@@ -125,7 +133,7 @@ export default function WorldFootprint({
     return () => {
       layer.remove()
     }
-  }, [map, world, cities])
+  }, [map, world, visitedKey])
 
   // 每张照片属于哪个城市（离哪个城市的中心最近），钉子用它写地名
   const cityOf = useMemo(() => {
@@ -143,29 +151,63 @@ export default function WorldFootprint({
     return out
   }, [points, cities])
 
-  // 照片钉子：每次缩放完按新的缩放重新聚
+  // 照片钉子：每次缩放完按新的缩放重新聚。地名是一个个查到的，points、infos 会换好几次：不能每次把钉子全拆了重画（会闪），
+  // 所以图层和钉子留着，每次只改变了的：没变的钉子原样不动，名字变了的换一下图标，多出来、不见了的加上、拿掉
+  const pins = useRef<{ layer: L.LayerGroup; marks: Map<string, { marker: L.Marker; html: string; pin: PhotoPin }> } | null>(null)
   useEffect(() => {
     if (!map) return
     const layer = L.layerGroup().addTo(map)
+    pins.current = { layer, marks: new Map() }
+    return () => {
+      layer.remove()
+      pins.current = null
+    }
+  }, [map])
+  useEffect(() => {
+    if (!map) return
     const draw = () => {
-      layer.clearLayers()
+      const cur = pins.current
+      if (!cur) return
       const z = map.getZoom()
-      const pins = placeLabels(
+      const labelled = placeLabels(
         clusterPoints(points, (lat, lon) => map.project([lat, lon], z)).map((pin) => describe(pin, cityOf, infos)),
         (lat, lon) => map.project([lat, lon], z),
       )
-      for (const p of pins) {
-        const icon = L.divIcon({ className: '', html: pinHtml(p), iconSize: [0, 0], iconAnchor: [0, 0] })
-        L.marker([p.pin.lat, p.pin.lon], { icon, keyboard: false, riseOnHover: true, zIndexOffset: p.pin.list.length })
-          .on('click', () => void openPin(p.pin, online, go.current))
-          .addTo(layer)
+      const seen = new Set<string>()
+      for (const p of labelled) {
+        const key = `${p.pin.lat},${p.pin.lon},${p.pin.list.length},${p.pin.list[p.pin.list.length - 1][0]}`
+        seen.add(key)
+        const html = pinHtml(p)
+        const have = cur.marks.get(key)
+        if (have) {
+          have.pin = p.pin
+          if (have.html !== html) {
+            have.marker.setIcon(L.divIcon({ className: '', html, iconSize: [0, 0], iconAnchor: [0, 0] }))
+            have.html = html
+          }
+          continue
+        }
+        const icon = L.divIcon({ className: '', html, iconSize: [0, 0], iconAnchor: [0, 0] })
+        const marker = L.marker([p.pin.lat, p.pin.lon], {
+          icon,
+          keyboard: false,
+          riseOnHover: true,
+          zIndexOffset: p.pin.list.length,
+        })
+        const entry = { marker, html, pin: p.pin }
+        marker.on('click', () => void openPin(entry.pin, online, go.current)).addTo(cur.layer)
+        cur.marks.set(key, entry)
       }
+      for (const [key, e] of cur.marks)
+        if (!seen.has(key)) {
+          cur.layer.removeLayer(e.marker)
+          cur.marks.delete(key)
+        }
     }
     map.on('zoomend', draw)
     draw()
     return () => {
       map.off('zoomend', draw)
-      layer.remove()
     }
   }, [map, points, cityOf, infos, online])
 

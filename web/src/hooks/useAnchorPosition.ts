@@ -1,3 +1,4 @@
+import { hostTop } from '@/lib/hostTop'
 import { type CSSProperties, type RefObject, useLayoutEffect, useState } from 'react'
 
 // useAnchorPosition 算浮在某个元素下面的菜单放在哪（position: fixed 的坐标），给放到 body 下的下拉菜单用：
@@ -27,8 +28,8 @@ export function useAnchorPosition(
       if (r) {
         const width = Math.max(r.width, minWidth)
         const spaceBelow = window.innerHeight - r.bottom
-        const below = spaceBelow >= need || spaceBelow >= r.top // 下面够大，或者下面比上面大
-        const room = below ? window.innerHeight - r.bottom - gap - 8 : r.top - gap - 8
+        const below = spaceBelow >= need || spaceBelow >= r.top - hostTop() // 下面够大，或者下面比上面大
+        const room = below ? window.innerHeight - r.bottom - gap - 8 : r.top - gap - 8 - hostTop()
         const next: CSSProperties = {
           // end：菜单右边和元素右边对齐（元素在窗口右边时用）
           ...(align === 'end'

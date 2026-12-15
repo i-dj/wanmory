@@ -122,6 +122,7 @@ export default function SelectionActions({
       )}
       <MoreButton
         count={assets.length}
+        video={assets.every((a) => a.type === 'video')}
         hidden={scope === 'hidden'}
         inAlbum={!!album && !isSynced(album)} // 自动同步的智能相册不能手动移除
         disabled={busy}
@@ -383,6 +384,7 @@ function PersonButton({
 // MoreButton 是「更多」菜单：下载、分享、调整日期和时间、修改位置、隐藏（或取消隐藏）、从相册移除；extra 放在最上面
 function MoreButton({
   count,
+  video,
   hidden,
   inAlbum,
   disabled,
@@ -395,6 +397,7 @@ function MoreButton({
   extra,
 }: {
   count: number
+  video: boolean // 选的都是视频：菜单里不说「原图」
   hidden: boolean // 在「已隐藏」里
   inAlbum: boolean
   disabled: boolean
@@ -423,7 +426,7 @@ function MoreButton({
             )}
             <MenuItem
               icon={Download}
-              label={count > 1 ? t('下载 {count} 项', { count }) : t('下载原图')}
+              label={count > 1 ? t('下载 {count} 项', { count }) : video ? t('下载原视频') : t('下载原图')}
               onClick={pick(onDownload)}
             />
             <MenuItem icon={Share} label={t('外部分享…')} onClick={pick(onShare)} />

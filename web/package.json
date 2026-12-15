@@ -5,11 +5,12 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "tsc -b && vite build && npm run build:yesnas",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "format": "prettier --write src index.html",
-    "format:check": "prettier --check src index.html"
+    "format:check": "prettier --check src index.html",
+    "build:yesnas": "vite build --mode yesnas --base ./ --outDir dist/yesnas --emptyOutDir false"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.0",

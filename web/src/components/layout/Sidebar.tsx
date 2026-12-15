@@ -28,7 +28,7 @@ import {
   X,
   FolderUp,
 } from 'lucide-react'
-import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from 'react'
+import { createContext, type ReactNode, type RefObject, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { AssetStats } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { FolderInput, openFilePicker, UPLOAD_ACCEPT } from '@/components/photos/UploadButton'
@@ -56,6 +56,7 @@ import {
 import Tooltip from '@/components/ui/Tooltip'
 import OverlayScrollbar from '@/components/ui/OverlayScrollbar'
 import { t, brandTracking } from '@/i18n'
+import { EMBEDDED, withBase } from '@/lib/base'
 
 export const SETTINGS_PATH = '/settings'
 export const ACCOUNT_PATH = '/account'
@@ -115,7 +116,11 @@ export default function Sidebar({
   stats,
   navigate,
   onUpload,
+  hidden = false,
+  contentRef,
 }: {
+  hidden?: boolean // 内嵌进 YesNAS 时在二级页面上收起来（见 PageHeader 的 BackContext）
+  contentRef?: RefObject<HTMLElement | null> // 右边的内容区：菜单收起、回来时跟着平移
   path: string
   stats: AssetStats | null
   onUpload: (files: FileList | File[]) => void // 「上传影像」选好了文件
@@ -126,11 +131,106 @@ export default function Sidebar({
   const compact = useCompact()
   const [expandedHere, setExpandedHere] = useState(false) // 窗口窄、自动收起后又点了展开
   useEffect(() => setExpandedHere(false), [compact])
-  const collapsed = compact ? !expandedHere : saved
+  // 内嵌进 YesNAS 时不收起（没有标志可点着展开，窄了直接变成手机上的样子）
+  const collapsed = !EMBEDDED && (compact ? !expandedHere : saved)
   const setCollapsed = (v: boolean) => (compact ? setExpandedHere(!v) : setSaved(v))
   const desktop = useDesktop()
   const rail = collapsed && desktop // 窄屏上的下拉菜单总是展开的样子，不管宽屏上收没收起
   const navRef = useRef<HTMLElement>(null)
+  const asideRef = useRef<HTMLElement>(null)
+  // 收起、回来的动画：菜单往左滑出（淡出），同时右边内容从原来的位置平移过去；回来时反过来。
+  // 只用 transform 和 opacity，照片格子只在开始时重排一次，不会每一帧都重排（那样会卡）。
+  // leaving：滑出途中，菜单先脱离排版（fixed 在原处），内容区已经是收起后的宽度
+  const [phase, setPhase] = useState<'shown' | 'leaving' | 'gone'>(hidden ? 'gone' : 'shown')
+  const width = useRef(240)
+  const moved = useRef(false) // phase 是因为 hidden 变了才改的：这次要播动画（刚打开页面时不播）
+  useLayoutEffect(() => {
+    if (hidden === (phase !== 'shown')) return
+    const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    if (!hidden) {
+      moved.current = desktop && !calm
+      setPhase('shown')
+    } else if (desktop && !calm) {
+      if (asideRef.current) width.current = asideRef.current.offsetWidth
+      moved.current = true
+      setPhase('leaving')
+    } else setPhase('gone')
+  }, [hidden, phase, desktop])
+  useLayoutEffect(() => {
+    // 上一段动画停在最后一帧（fill: forwards），等菜单真的藏起来了再去掉，不然会闪一下
+    if (phase !== 'leaving') asideRef.current?.getAnimations().forEach((x) => x.cancel())
+    if (!moved.current) return
+    moved.current = false
+    const aside = asideRef.current
+    const main = contentRef?.current
+    const w = phase === 'shown' ? (aside?.offsetWidth ?? width.current) : width.current
+    const timing = { duration: 280, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' }
+    const slid = { transform: 'translateX(-100%)', opacity: 0 }
+    const home = { transform: 'none', opacity: 1 }
+    main?.animate([{ transform: `translateX(${phase === 'shown' ? -w : w}px)` }, { transform: 'none' }], timing)
+    const a = aside?.animate(phase === 'shown' ? [slid, home] : [home, slid], { ...timing, fill: 'forwards' })
+    if (!a) return
+    a.onfinish = () => (phase === 'leaving' ? setPhase('gone') : a.cancel())
+  }, [phase, contentRef])
+  // 宽屏侧边栏在触屏（iPad、车机浏览器）上：在菜单上滑，只让菜单滚，右边的照片不动。
+  // 让浏览器自己判断滚谁不行：有的浏览器（车机）会把右边的页面滚了；滑动开始后再取消也来不及（浏览器已经开始滚，touchmove 不能再取消）。
+  // 所以侧边栏和菜单上设了 touch-action: none（见下面的 md:touch-none）：浏览器在这里不做任何滚动，也不会传给页面，
+  // 点按照常有效。菜单的滚动在这里自己做：按手指移动的距离滚，手一松再带一点惯性
+  useEffect(() => {
+    const aside = asideRef.current
+    if (!desktop || !aside) return
+    let y = 0
+    let last = 0
+    let speed = 0 // 像素 / 毫秒，往下滚为正
+    let raf = 0
+    let live = false // 这次手势从菜单里开始
+    const onStart = (e: TouchEvent) => {
+      cancelAnimationFrame(raf)
+      const nav = navRef.current
+      live = !!nav && nav.contains(e.target as Node) && e.touches.length === 1
+      y = e.touches[0].clientY
+      last = e.timeStamp
+      speed = 0
+    }
+    const onMove = (e: TouchEvent) => {
+      const nav = navRef.current
+      if (!live || !nav) return
+      const ny = e.touches[0].clientY
+      const dy = y - ny
+      nav.scrollTop += dy
+      const dt = e.timeStamp - last
+      if (dt > 0) speed = 0.8 * (dy / dt) + 0.2 * speed
+      y = ny
+      last = e.timeStamp
+    }
+    const onEnd = (e: TouchEvent) => {
+      const nav = navRef.current
+      if (!live || !nav) return
+      live = false
+      // 手指停住了再松开：不带惯性
+      if (e.type === 'touchcancel' || e.timeStamp - last > 80) return
+      let v = speed * 16 // 每帧滚多少像素
+      if (Math.abs(v) < 1) return
+      const step = () => {
+        const before = nav.scrollTop
+        nav.scrollTop += v
+        v *= 0.95
+        if (Math.abs(v) >= 0.4 && nav.scrollTop !== before) raf = requestAnimationFrame(step)
+      }
+      raf = requestAnimationFrame(step)
+    }
+    aside.addEventListener('touchstart', onStart, { passive: true })
+    aside.addEventListener('touchmove', onMove, { passive: true })
+    aside.addEventListener('touchend', onEnd, { passive: true })
+    aside.addEventListener('touchcancel', onEnd, { passive: true })
+    return () => {
+      cancelAnimationFrame(raf)
+      aside.removeEventListener('touchstart', onStart)
+      aside.removeEventListener('touchmove', onMove)
+      aside.removeEventListener('touchend', onEnd)
+      aside.removeEventListener('touchcancel', onEnd)
+    }
+  }, [desktop])
   // 窄屏：顶上一条（标志、名字、☰），点 ☰ 从右边滑出整个菜单；点了菜单项、点外面、按 Esc、变成宽屏都收起。
   // 打开时后面的页面不跟着滚
   const [open, setOpen] = useState(false)
@@ -183,12 +283,15 @@ export default function Sidebar({
 
   return (
     <aside
+      ref={asideRef}
       // 宽屏上一直在左边（点进某个人、某个相册时也不收起，那一项保持亮着），切页面时照片区的宽度不变，照片不用重新排。
       // 收起时变成 64px 宽的图标栏：宽度一下子切过去，不做动画（动画时右边的照片每一帧都要重排，会卡）。
       // 两种状态下标志、上传按钮、每个菜单图标的位置都一样（行高固定、左边距一样），切换时图标不动。
       // 窄屏上压在页面的顶栏（z-35）上面，下拉菜单才不会被它挡住；这里不加磨砂，不然下拉卡片自己的磨砂不起作用
       className={cx(
-        'sticky top-0 z-40 border-b border-divider bg-page/95 md:z-30 md:h-screen md:shrink-0 md:border-r md:border-b-0 md:bg-sidebar',
+        'side sticky top-0 z-40 border-b border-divider bg-page/95 md:z-30 md:h-screen md:shrink-0 md:touch-none md:border-r md:border-b-0 md:bg-sidebar',
+        phase === 'leaving' && 'md:fixed! md:top-0 md:left-0',
+        phase === 'gone' && 'hidden!',
         collapsed ? 'md:w-16' : 'md:w-60',
       )}
     >
@@ -196,7 +299,7 @@ export default function Sidebar({
         {/* 窄屏顶上一条，和官网一样：标志、名字和一句介绍，右边后台任务和 ☰ */}
         <div className="flex h-13 items-center gap-3 px-4 md:hidden">
           <a
-            href={LIBRARY.path}
+            href={withBase(LIBRARY.path)}
             onClick={(e) => {
               e.preventDefault()
               go(LIBRARY.path)
@@ -266,7 +369,9 @@ export default function Sidebar({
           </div>
           {/* 宽屏上顶部：标志和名字，旁边收起按钮，下面一个大的「上传影像」（窄屏上标志和名字在顶上那一条里）。
             收起时只有标志（点了展开），后台任务图标挪到底部头像上面 */}
-          <div className="hidden h-20 shrink-0 items-center gap-3 pr-3 pl-3.5 md:flex">
+          {/* 内嵌进 YesNAS 时没有标志和名字（顶上是 YesNAS 的导航），菜单从最上面开始 */}
+          {EMBEDDED && <div className="hidden h-4 shrink-0 md:block" />}
+          <div className={cx('hidden h-20 shrink-0 items-center gap-3 pr-3 pl-3.5', !EMBEDDED && 'md:flex')}>
             {collapsed ? (
               <Tooltip label={t('展开菜单')} side="right">
                 <button
@@ -290,14 +395,18 @@ export default function Sidebar({
             )}
           </div>
           {/* 访客只能浏览：没有上传，换成「登录」。窄屏的抽屉里不放上传（工具栏里有），访客的「登录」还在 */}
-          <div className={cx('px-3 pb-4 md:block md:pb-6', !guest && 'hidden')}>
-            {guest ? <SidebarSignIn onClick={signIn} /> : <SidebarUpload onFiles={onUpload} />}
-          </div>
-          {/* 宽屏上菜单放不下时可以上下滚：系统滚动条藏起来，右边贴着菜单边缘画一条细的（OverlayScrollbar） */}
+          {/* 内嵌进 YesNAS 时没有：照片在 YesNAS 的「文件」里上传，登录也走 YesNAS */}
+          {!EMBEDDED && (
+            <div className={cx('px-3 pb-4 md:block md:pb-6', !guest && 'hidden')}>
+              {guest ? <SidebarSignIn onClick={signIn} /> : <SidebarUpload onFiles={onUpload} />}
+            </div>
+          )}
+          {/* 宽屏上菜单放不下时可以上下滚：系统滚动条藏起来，右边贴着菜单边缘画一条细的（OverlayScrollbar）。
+              overscroll-contain：在 iPad 上滑菜单滑到头时停住，不接着带动右边的照片一起滚 */}
           <div className="relative flex min-h-0 flex-1 flex-col">
             <nav
               ref={navRef}
-              className="flex min-h-0 flex-1 [scrollbar-width:none] flex-col gap-0.5 overflow-y-auto px-3"
+              className="flex min-h-0 flex-1 [scrollbar-width:none] flex-col gap-0.5 overflow-y-auto overscroll-contain px-3 md:touch-none"
             >
               {/* 常用的一组：图库、相册、人物、足迹；「分类」：收藏、星级、视频，AI 自动分的类（风景、美食、动物、植物、截图、文档、证件）收在「更多」里；
               「整理」：最近添加、连拍、隐藏、删除 */}
@@ -350,8 +459,12 @@ export default function Sidebar({
             </nav>
             <OverlayScrollbar target={navRef} className="hidden md:flex" />
           </div>
-          <div className={cx('pt-1 md:pb-3', rail ? 'px-3' : 'px-2.5')}>
-            <ProfileCard path={path} onAccount={() => go(ACCOUNT_PATH)} onSettings={() => go(SETTINGS_PATH)} />
+          <div className={cx('side-foot pt-1 md:pb-3', rail ? 'px-3' : 'px-2.5')}>
+            {EMBEDDED ? (
+              <EmbeddedFooter path={path} navigate={go} />
+            ) : (
+              <ProfileCard path={path} onAccount={() => go(ACCOUNT_PATH)} onSettings={() => go(SETTINGS_PATH)} />
+            )}
           </div>
         </div>
       </Rail.Provider>
@@ -369,7 +482,7 @@ function SectionLabel({ children, action }: { children: ReactNode; action?: Reac
       </div>
     )
   return (
-    <div className="flex h-7 shrink-0 items-center justify-between px-[11px] text-[12px] font-medium tracking-[0.02em] text-muted">
+    <div className="side-label flex h-7 shrink-0 items-center justify-between px-[11px] text-[12px] font-medium tracking-[0.02em] text-muted">
       {children}
       {action}
     </div>
@@ -396,7 +509,7 @@ function NavItem({
   const rail = useContext(Rail)
   const link = (
     <a
-      href={href}
+      href={withBase(href)}
       onClick={(e) => {
         e.preventDefault()
         navigate(href)
@@ -405,7 +518,7 @@ function NavItem({
       className={cx(
         // 宽屏上每一行高一些、圆角大一些，字 15px 中等粗细；选中的一行：浅色主题浅橙底橙字，深色主题浅灰底浅橙字（颜色变量 nav-active）
         // 宽屏上每行固定 36px 高、左边距 11px：收起后 64px 宽的栏里图标正好居中，和展开时同一个位置
-        'flex h-10 shrink-0 items-center gap-3 rounded-[10px] px-[11px] text-nav font-medium whitespace-nowrap',
+        'side-row flex h-10 shrink-0 items-center gap-3 rounded-[10px] px-[11px] text-nav font-medium whitespace-nowrap',
         active ? 'bg-nav-active font-medium text-nav-active-fg' : 'text-nav-fg hover:bg-fg/[0.05]',
       )}
     >
@@ -483,7 +596,7 @@ function MoreCategories({
         aria-label={showing ? t('收起') : t('更多分类')}
         title={rail ? (showing ? t('收起') : t('更多分类')) : undefined}
         className={cx(
-          'flex h-10 shrink-0 items-center gap-3 rounded-[10px] px-[11px] text-nav font-medium text-nav-fg/70 hover:bg-fg/[0.05] hover:text-nav-fg',
+          'side-row flex h-10 shrink-0 items-center gap-3 rounded-[10px] px-[11px] text-nav font-medium text-nav-fg/70 hover:bg-fg/[0.05] hover:text-nav-fg',
         )}
       >
         <ChevronDown
@@ -522,7 +635,7 @@ function RatingRow({
     return (
       <Tooltip label={t('星级')} side="right">
         <a
-          href={RATINGS[0].path}
+          href={withBase(RATINGS[0].path)}
           onClick={(e) => {
             e.preventDefault()
             navigate(RATINGS[0].path)
@@ -540,7 +653,7 @@ function RatingRow({
   return (
     <div
       className={cx(
-        'flex h-10 shrink-0 items-center gap-2.5 rounded-[10px] pr-1.5 pl-[11px] text-nav font-medium whitespace-nowrap',
+        'side-row flex h-10 shrink-0 items-center gap-2.5 rounded-[10px] pr-1.5 pl-[11px] text-nav font-medium whitespace-nowrap',
         current > 0 ? 'bg-nav-active text-nav-active-fg' : 'text-nav-fg',
       )}
     >
@@ -553,7 +666,7 @@ function RatingRow({
           return (
             <Tooltip key={view.path} label={t('{n} 星 · {v1} 张', { n, v1: count.toLocaleString() })}>
               <a
-                href={view.path}
+                href={withBase(view.path)}
                 onClick={(e) => {
                   e.preventDefault()
                   navigate(view.path)
@@ -582,7 +695,7 @@ function RatingRow({
 
 // BIG_BUTTON 是菜单顶上那个大按钮的样子（上传影像，访客看到的是登录）
 const BIG_BUTTON =
-  'flex h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-fg text-body font-semibold text-page shadow-[0_6px_16px_rgba(30,24,20,0.18)] transition hover:bg-fg/85 active:scale-[0.98]'
+  'flex h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-fg text-body font-semibold text-page transition hover:bg-fg/85 active:scale-[0.98]'
 
 // SidebarSignIn 是访客看到的大按钮「登录」，在「上传影像」的位置
 function SidebarSignIn({ onClick }: { onClick: () => void }) {
@@ -649,6 +762,13 @@ function SidebarUpload({ onFiles }: { onFiles: (files: FileList | File[]) => voi
 
 // ProfileCard 是菜单最下面一行：登录的人，小圆头像、名字（点了去「我的账号」），右边退出登录，
 // 管理员最右多一个齿轮去「系统设置」
+// EmbeddedFooter 是内嵌进 YesNAS 时菜单最底下：账号、退出都在 YesNAS 里，这里只给管理员留「系统设置」（AI 服务这些）
+function EmbeddedFooter({ path, navigate }: { path: string; navigate: (to: string) => void }) {
+  const { user, guest } = useCurrentUser()
+  if (guest || !user.is_admin) return null
+  return <NavItem href={SETTINGS_PATH} label={t('系统设置')} icon={Settings} active={path === SETTINGS_PATH} navigate={navigate} />
+}
+
 function ProfileCard({ path, onAccount, onSettings }: { path: string; onAccount: () => void; onSettings: () => void }) {
   const { user, guest, signOut } = useCurrentUser()
   const rail = useContext(Rail)

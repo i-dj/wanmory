@@ -3,6 +3,7 @@ import type { GridLayout } from '@/hooks/useGridLayout'
 import { type Rect, useMarquee } from '@/hooks/useMarquee'
 import type { Selected, SelectMode } from '@/hooks/useSelection'
 import type { Asset } from '@/lib/api'
+import { cx } from '@/lib/cx'
 import type { Section } from '@/lib/groups'
 import AssetTile, { type InfoTarget, type SelectModifiers } from './AssetTile'
 
@@ -60,6 +61,7 @@ function PhotoGrid({
   markHidden = false,
   readOnly = false,
   selected,
+  leaving,
   onVisibleChange,
   onOpen,
   onInfo,
@@ -76,6 +78,7 @@ function PhotoGrid({
   readOnly?: boolean // 只能看（访客）：照片上不显示选中、收藏这些按钮
   markHidden?: boolean // 隐藏了的照片左下角标「已隐藏」（私有相册、人物页里自己隐藏的照样显示，标出来免得以为别人也看得到）
   selected: Selected
+  leaving?: ReadonlySet<string> // 正在消失的照片（删除时先淡出缩小，再从列表里拿掉）
   onVisibleChange?: (range: VisibleRange | null) => void
   onOpen: (asset: Asset) => void
   onInfo: (info: InfoTarget) => void
@@ -176,7 +179,17 @@ function PhotoGrid({
               </h2>,
             ]
           : row.items.map(({ asset, left, width: w, top = 0, height: h = row.height }) => (
-              <div key={asset.id} className="absolute" style={{ top: row.top + top, left, width: w, height: h }}>
+              <div
+                key={asset.id}
+                className={cx('absolute', leaving && 'transition-[opacity,scale] duration-200 ease-out')}
+                style={{
+                  top: row.top + top,
+                  left,
+                  width: w,
+                  height: h,
+                  ...(leaving?.has(asset.id) ? { opacity: 0, scale: '0.85', pointerEvents: 'none' } : null),
+                }}
+              >
                 <AssetTile
                   asset={asset}
                   width={w}
@@ -335,7 +348,7 @@ function SectionTitle({ title }: { title: string }) {
   const rest = space > 0 ? title.slice(space + 1) : ''
   return (
     <span className="flex items-baseline gap-2">
-      <span className="text-[20px] leading-tight font-bold tracking-tight">{main}</span>
+      <span className="text-heading font-semibold">{main}</span>
       {rest && <span className="text-body text-muted">{rest}</span>}
     </span>
   )

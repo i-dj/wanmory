@@ -1,11 +1,15 @@
 import { t as tr } from '@/i18n'
+import { BASE } from '@/lib/base'
+import { unlockAwake } from '@/lib/keepAwake'
 // 幻灯片的背景音乐曲库：内置 8 首真实乐器录制的曲子（Kevin MacLeod，incompetech.com，CC BY 4.0，
 // 文件在 public/music，署名见那里的 CREDITS.txt），按气氛分成温馨、轻快、抒情、欢快。
 // 每首都知道速度（BPM），照片按小节切换，画面和节拍对得上。
 //
 // 浏览器只允许在用户点击的那一下开始出声音（自动播放限制），而且点击之后如果又请求了全屏，
-// 这次点击的「许可」就用掉了。所以整个页面共用一个音频输出（一个 AudioContext、一个 <audio>），
-// 在点「播放幻灯片」的处理函数里同步调用 unlockAudio 把它解锁；之后换曲子、暂停、继续都不再需要点击。
+// 这次点击的「许可」就用掉了。所以整个页面共用一个 AudioContext，在点「播放幻灯片」的处理函数里同步调用
+// unlockAudio 把它解锁；之后换曲子、暂停、继续都不再需要点击。
+// 曲子解码成 AudioBuffer 来放，不用 <audio>：iPhone 上同时只能有一个出声的播放元素，
+// 用 <audio> 的话，让屏幕常亮的那段视频（见 keepAwake.ts）一开始放，音乐就被停掉了。
 
 export type Mood = 'warm' | 'light' | 'lyrical' | 'joyful'
 
@@ -55,34 +59,82 @@ const FADE = 0.4 // 开始、暂停、继续时淡入淡出的秒数，不会咔
 
 interface Output {
   ctx: AudioContext
-  audio: HTMLAudioElement
-  gain: GainNode // 声音经过它再出去：音量和淡入淡出都很平滑（iPhone 上 <audio> 自己的 volume 改不了）
+  gain: GainNode // 声音经过它再出去：音量和淡入淡出都很平滑
+  src: string // 现在这首曲子的地址
+  offset: number // 放到第几秒了（暂停时记下，继续时接着放）
+  node: AudioBufferSourceNode | null // 正在出声的那一段，停住时是 null
+  startedAt: number
+  wanted: boolean // 现在应该出声（曲子还在下载、解码时也算）
 }
 
 let output: Output | null = null
 let owner: TrackPlayer | null = null // 现在是哪个播放器在用这个输出
+const buffers = new Map<string, Promise<AudioBuffer>>()
 
 function getOutput(): Output {
   if (!output) {
     const ctx = new AudioContext()
-    const audio = new Audio()
-    audio.loop = true
-    audio.preload = 'auto'
     const gain = ctx.createGain()
     gain.gain.value = 0
-    ctx.createMediaElementSource(audio).connect(gain).connect(ctx.destination)
-    output = { ctx, audio, gain }
+    gain.connect(ctx.destination)
+    output = { ctx, gain, src: '', offset: 0, node: null, startedAt: 0, wanted: false }
   }
   return output
 }
 
-// unlockAudio 必须在用户点击、按键的处理函数里同步调用：在这一下里让共用的输出放一小段静音，
-// 浏览器就记住它是用户允许出声的，之后换成真正的曲子也能放
-export function unlockAudio() {
+function load(ctx: AudioContext, src: string) {
+  let buffer = buffers.get(src)
+  if (!buffer) {
+    buffer = fetch(src)
+      .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(r.statusText))))
+      .then((data) => ctx.decodeAudioData(data))
+    buffer.catch(() => buffers.delete(src)) // 没下载到的话下次再试
+    buffers.set(src, buffer)
+  }
+  return buffer
+}
+
+// playOutput 从记下的位置循环放现在这首
+function playOutput() {
   const o = getOutput()
-  void o.ctx.resume()
-  if (!o.audio.src) o.audio.src = SILENCE
-  if (o.audio.paused) void o.audio.play().catch(() => {})
+  o.wanted = true
+  const src = o.src
+  void load(o.ctx, src)
+    .then((buffer) => {
+      if (!o.wanted || o.node || o.src !== src) return
+      const node = o.ctx.createBufferSource()
+      node.buffer = buffer
+      node.loop = true
+      node.connect(o.gain)
+      o.offset %= buffer.duration
+      node.start(0, o.offset)
+      o.startedAt = o.ctx.currentTime
+      o.node = node
+    })
+    .catch(() => {})
+}
+
+function haltOutput() {
+  const o = getOutput()
+  o.wanted = false
+  if (!o.node) return
+  o.offset += o.ctx.currentTime - o.startedAt
+  o.node.stop()
+  o.node = null
+}
+
+// unlockAudio 必须在用户点击、按键的处理函数里同步调用：在这一下里放一个静音的采样，
+// 浏览器就记住它是用户允许出声的。audioSession 设成 playback：iPhone 拨到静音时音乐照样放（和放视频一样）
+export function unlockAudio() {
+  unlockAwake()
+  const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession
+  if (session) session.type = 'playback'
+  const { ctx } = getOutput()
+  void ctx.resume()
+  const silent = ctx.createBufferSource()
+  silent.buffer = ctx.createBuffer(1, 1, ctx.sampleRate)
+  silent.connect(ctx.destination)
+  silent.start()
 }
 
 // TrackPlayer 循环播放一首内置曲子：start / pause / resume / setVolume / stop。
@@ -99,10 +151,14 @@ export class TrackPlayer {
     owner = this
     this.paused = false
     window.clearTimeout(this.timer)
-    const src = new URL(`/music/${this.track.file}`, location.href).href
-    if (o.audio.src !== src) o.audio.src = src
-    void o.ctx.resume()
-    void o.audio.play().catch(() => {}) // 万一还是被挡住，用户在幻灯片里点一下时 unlock 会再试
+    const src = new URL(`${BASE}/music/${this.track.file}`, location.href).href
+    if (o.src !== src) {
+      haltOutput()
+      o.src = src
+      o.offset = 0
+    }
+    void o.ctx.resume() // 万一还是被挡住，用户在幻灯片里点一下时 unlock 会再试
+    playOutput()
     this.fade(this.volume * MAX_GAIN)
   }
 
@@ -112,7 +168,7 @@ export class TrackPlayer {
     this.paused = true
     this.fade(0)
     window.clearTimeout(this.timer)
-    this.timer = window.setTimeout(() => owner === this && getOutput().audio.pause(), FADE * 1000 + 50)
+    this.timer = window.setTimeout(() => owner === this && haltOutput(), FADE * 1000 + 50)
   }
 
   resume() {
@@ -134,7 +190,7 @@ export class TrackPlayer {
     if (owner !== this) return
     this.pause()
     owner = null
-    this.timer = window.setTimeout(() => owner === null && getOutput().audio.pause(), FADE * 1000 + 50)
+    this.timer = window.setTimeout(() => owner === null && haltOutput(), FADE * 1000 + 50)
   }
 
   private fade(to: number, seconds = FADE) {
@@ -145,26 +201,3 @@ export class TrackPlayer {
     g.linearRampToValueAtTime(to, now + seconds)
   }
 }
-
-// SILENCE 是 0.1 秒的静音 WAV（8 kHz、16 位、单声道），只用来在点击时解锁 <audio>
-const SILENCE = (() => {
-  const samples = 800
-  const view = new DataView(new ArrayBuffer(44 + samples * 2))
-  const text = (at: number, s: string) => [...s].forEach((c, i) => view.setUint8(at + i, c.charCodeAt(0)))
-  text(0, 'RIFF')
-  view.setUint32(4, 36 + samples * 2, true)
-  text(8, 'WAVE')
-  text(12, 'fmt ')
-  view.setUint32(16, 16, true)
-  view.setUint16(20, 1, true) // PCM
-  view.setUint16(22, 1, true) // 单声道
-  view.setUint32(24, 8000, true)
-  view.setUint32(28, 16000, true)
-  view.setUint16(32, 2, true)
-  view.setUint16(34, 16, true)
-  text(36, 'data')
-  view.setUint32(40, samples * 2, true)
-  let bin = ''
-  for (const b of new Uint8Array(view.buffer)) bin += String.fromCharCode(b)
-  return `data:audio/wav;base64,${btoa(bin)}`
-})()

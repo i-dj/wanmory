@@ -1,4 +1,4 @@
-import { ImagePlus, Library, type LucideIcon, MonitorUp } from 'lucide-react'
+import { HardDrive, ImagePlus, Library, type LucideIcon, MonitorUp } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import Popover from '@/components/ui/Popover'
 import { openFilePicker, UPLOAD_ACCEPT } from '@/components/photos/UploadButton'
@@ -11,11 +11,13 @@ export default function AddPhotosButton({
   onAutoOpened,
   onPickFromLibrary,
   onFiles,
+  onImportFolder,
 }: {
   autoOpen: boolean
   onAutoOpened: () => void
   onPickFromLibrary: () => void
   onFiles: (files: FileList) => void
+  onImportFolder?: () => void // 内嵌进 YesNAS 时有：从 NAS 上的文件夹导入，代替「从电脑添加」
 }) {
   const [open, setOpen] = useState(false)
   const input = useRef<HTMLInputElement>(null)
@@ -54,15 +56,27 @@ export default function AddPhotosButton({
             onPickFromLibrary()
           }}
         />
-        <Choice
-          icon={MonitorUp}
-          title={t('从电脑添加')}
-          detail={t('上传新的照片和视频，传完自动放进相册')}
-          onClick={() => {
-            setOpen(false)
-            openFilePicker(input.current)
-          }}
-        />
+        {onImportFolder ? (
+          <Choice
+            icon={HardDrive}
+            title={t('从文件夹导入')}
+            detail={t('选择包含照片和视频的文件夹')}
+            onClick={() => {
+              setOpen(false)
+              onImportFolder()
+            }}
+          />
+        ) : (
+          <Choice
+            icon={MonitorUp}
+            title={t('从电脑添加')}
+            detail={t('上传新的照片和视频，传完自动放进相册')}
+            onClick={() => {
+              setOpen(false)
+              openFilePicker(input.current)
+            }}
+          />
+        )}
       </Popover>
       <input
         ref={input}

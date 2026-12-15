@@ -1,5 +1,6 @@
 import { ChevronLeft, ChevronRight, EyeOff, Play } from 'lucide-react'
-import { type CSSProperties, useEffect, useState } from 'react'
+import { EMBEDDED } from '@/lib/base'
+import { type CSSProperties, useEffect, useLayoutEffect, useState } from 'react'
 import {
   type Asset,
   type Filter,
@@ -16,6 +17,32 @@ import { cameraName, formatExposure, lensName, viewerDate } from '@/lib/format'
 import { useCurrentUser } from '@/lib/session'
 import SharerAvatar from './SharerAvatar'
 import { t as tr } from '@/i18n'
+
+const KNOWN_KEY = 'wanmory.hasHighlights'
+const readKnown = () => {
+  try {
+    return localStorage.getItem(KNOWN_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+// 精选还在读：占着和轮播一样大的位置，淡淡的底
+function HighlightsPlaceholder() {
+  return (
+    <section
+      aria-hidden="true"
+      className={cx('overflow-hidden rounded-2xl', EMBEDDED ? 'mt-5' : 'mt-7 border border-line bg-surface')}
+    >
+      <div
+        className={cx(
+          'w-full bg-fg/[0.04]',
+          EMBEDDED ? 'aspect-[16/9] max-h-[22rem] md:aspect-[3.6/1]' : 'aspect-[16/9] max-h-[24rem] md:aspect-[3.2/1]',
+        )}
+      />
+    </section>
+  )
+}
 
 const INTERVAL = 6000 // 每张停多久
 const SHOWN = 8 // 最多放几张（多要几张，铺不满的拿掉后还够）
@@ -51,6 +78,17 @@ export default function HighlightsCarousel({
     return () => clearTimeout(t)
   }, [paused, count, index])
 
+  // 上次有精选的话，读的时候先占着位置（一块淡淡的底），读到后原地换成照片，下面的内容不会被撑下去、抖一下；
+  // 没读到就不占位（以前没有过精选的人不会多出一块空）
+  useEffect(() => {
+    if (!loaded) return
+    try {
+      localStorage.setItem(KNOWN_KEY, count ? '1' : '0')
+    } catch {
+      /* 存不了就算了 */
+    }
+  }, [loaded, count])
+  if (!loaded) return !guest && readKnown() ? <HighlightsPlaceholder /> : null
   if (!list || count === 0) return null
   const go = (d: number) => setIndex((current + d + count) % count)
   const asset = list[current]
@@ -59,13 +97,19 @@ export default function HighlightsCarousel({
     <section
       aria-label={tr('精选照片')}
       aria-roledescription={tr('轮播')}
-      className="mt-7 overflow-hidden rounded-2xl border border-line bg-surface shadow-[0_8px_24px_rgba(30,24,20,0.1)]"
+      className={cx(
+        'overflow-hidden rounded-2xl',
+        EMBEDDED ? 'mt-5' : 'mt-7 border border-line bg-surface shadow-[0_8px_24px_rgba(30,24,20,0.1)]',
+      )}
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
     >
       <div
         ref={setStage}
-        className="group relative aspect-[3/2] max-h-[36rem] w-full overflow-hidden bg-black md:aspect-[2/1]"
+        className={cx(
+          'group relative w-full overflow-hidden bg-black',
+          EMBEDDED ? 'aspect-[16/9] max-h-[22rem] md:aspect-[3.6/1]' : 'aspect-[16/9] max-h-[24rem] md:aspect-[3.2/1]',
+        )}
       >
         {/* 所有精选叠在一起，当前这张淡入；离当前远的先不加载大图 */}
         {list.map((a, i) => (
@@ -106,7 +150,7 @@ export default function HighlightsCarousel({
                 (e) => showError(tr('没有改成功'), e),
               )
             }}
-            className="absolute top-4 right-4 z-[3] flex items-center gap-1.5 rounded-full border border-white/20 bg-black/35 px-3 py-1.5 text-chip text-white/90 opacity-0 backdrop-blur-md transition group-hover:opacity-100 hover:bg-black/55 focus-visible:opacity-100 md:top-5 md:right-6"
+            className="absolute top-4 right-4 z-[3] flex items-center gap-1.5 rounded-full border border-white/20 bg-black/35 px-3 py-1.5 text-chip text-white/90 opacity-0 backdrop-blur-md transition group-hover:opacity-100 pointer-coarse:opacity-100 hover:bg-black/55 focus-visible:opacity-100 md:top-5 md:right-6"
           >
             <EyeOff className="size-3.5" />
             {tr('不再精选')}
@@ -114,9 +158,41 @@ export default function HighlightsCarousel({
         )}
 
         <Caption key={asset.id} asset={asset} n={current + 1} />
+        {/* 内嵌进 YesNAS 时下面没有那一条：播放和切换的小圆点放在图上右下角 */}
+        {EMBEDDED && (
+          <div className="absolute right-5 bottom-5 z-[3] flex items-center gap-3 md:right-8 md:bottom-8">
+            <button
+              type="button"
+              onClick={onPlay}
+              aria-label={tr('播放精选幻灯片（最多 100 张）')}
+              title={tr('播放精选幻灯片（最多 100 张）')}
+              className="grid size-8 place-items-center rounded-full border border-white/20 bg-black/30 text-white opacity-0 backdrop-blur-md transition group-hover:opacity-100 hover:bg-black/50 focus-visible:opacity-100 pointer-coarse:opacity-100"
+            >
+              <Play className="size-3.5 translate-x-px" fill="currentColor" strokeWidth={0} />
+            </button>
+            {count > 1 && (
+              <div className="flex items-center gap-1.5" role="tablist" aria-label={tr('切换精选')}>
+                {list.map((a, i) => (
+                  <button
+                    key={a.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={i === current}
+                    aria-label={tr('第 {v0} 张', { v0: i + 1 })}
+                    onClick={() => setIndex(i)}
+                    className={cx(
+                      'h-1.5 rounded-full transition-all duration-300',
+                      i === current ? 'w-5 bg-white' : 'w-1.5 bg-white/45 hover:bg-white/75',
+                    )}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
-      <div className="flex items-center gap-4 px-4 py-3 md:px-6">
+      <div className={cx('flex items-center gap-4 px-4 py-3 md:px-6', EMBEDDED && 'hidden')}>
         <button
           type="button"
           onClick={onPlay}
@@ -237,8 +313,10 @@ function frame(a: Asset, box: Size): CSSProperties | null {
 // useSize 量轮播画面多大（窗口变了跟着变），裁图要用
 function useSize(el: HTMLElement | null): Size | null {
   const [size, setSize] = useState<Size | null>(null)
-  useEffect(() => {
+  // 第一次画出来之前就量好（layout effect）：不然先按居中画一次，量好后裁的位置再变，图就在画面里挪一下
+  useLayoutEffect(() => {
     if (!el) return
+    setSize({ w: el.clientWidth, h: el.clientHeight })
     const ro = new ResizeObserver(([e]) => setSize({ w: e.contentRect.width, h: e.contentRect.height }))
     ro.observe(el)
     return () => ro.disconnect()
@@ -254,7 +332,8 @@ function ArrowButton({ side, onClick }: { side: 'left' | 'right'; onClick: () =>
       onClick={onClick}
       aria-label={side === 'left' ? tr('上一张') : tr('下一张')}
       className={cx(
-        'absolute top-1/2 z-[3] grid size-11 -translate-y-1/2 place-items-center rounded-full border border-white/20 bg-black/30 text-white opacity-70 backdrop-blur-md transition group-hover:opacity-100 hover:bg-black/50 md:size-12',
+        'absolute top-1/2 z-[3] grid size-11 -translate-y-1/2 place-items-center rounded-full border border-white/20 bg-black/30 text-white backdrop-blur-md transition group-hover:opacity-100 hover:bg-black/50 focus-visible:opacity-100 md:size-12',
+        EMBEDDED ? 'opacity-0 pointer-coarse:opacity-70' : 'opacity-70', // 触屏上没有鼠标移上去，箭头一直显示
         side === 'left' ? 'left-4 md:left-6' : 'right-4 md:right-6',
       )}
     >
@@ -284,17 +363,19 @@ function Caption({ asset, n }: { asset: Asset; n: number }) {
       <div className="min-w-0">
         <div className="flex items-center gap-2.5 text-body">
           <span className="rounded-full bg-accent px-2.5 py-0.5 text-chip font-semibold text-on-accent">
-            {tr('精选 ·')} {String(n).padStart(2, '0')}
+            {EMBEDDED ? tr('AI 精选') : `${tr('精选 ·')} ${String(n).padStart(2, '0')}`}
           </span>
           <span className="text-white/85 tabular-nums">
             {place ? when.day : when.weekday} {when.time}
           </span>
         </div>
-        <h2 className="mt-3 flex min-w-0 items-center gap-3 text-[28px] leading-tight font-bold tracking-tight text-shadow-sm md:text-[40px]">
+        <h2 className="mt-3 flex min-w-0 items-center gap-3 text-title leading-tight font-semibold text-shadow-sm">
           <SharerAvatar asset={asset} className="size-8 text-body ring-2 ring-white/80 md:size-10" />
           <span className="truncate">{place ?? when.day}</span>
         </h2>
-        <div className="mt-3.5 hidden flex-wrap gap-2 sm:flex">
+        {/* 内嵌进 YesNAS 时只留一行淡淡的相机型号，不要一排标签 */}
+        {EMBEDDED && camera && <p className="mt-2 truncate text-body text-white/75">{camera}</p>}
+        <div className={cx('mt-3.5 hidden flex-wrap gap-2', !EMBEDDED && 'sm:flex')}>
           {[camera, lens, exposure].filter(Boolean).map((t) => (
             <span
               key={t as string}

@@ -77,7 +77,7 @@ func (s *Service) batch(w http.ResponseWriter, r *http.Request) {
 	defer s.KickHiddenSync() // 收藏、星级、时间等变了，私有智能相册的「同时隐藏」可能要跟着变
 	if req.Patch != (Patch{}) {
 		u := auth.UserFrom(r.Context())
-		if _, err := s.store.UpdateMany(r.Context(), u.ID, u.IsAdmin, req.IDs, req.Patch); errors.Is(err, ErrNotYours) || errors.Is(err, ErrNotYourDelete) {
+		if _, err := s.store.UpdateMany(r.Context(), u.ID, false, req.IDs, req.Patch); errors.Is(err, ErrNotYours) || errors.Is(err, ErrNotYourDelete) {
 			httpx.Error(w, http.StatusForbidden, err.Error())
 			return
 		} else if err != nil {
@@ -116,8 +116,9 @@ func (s *Service) batch(w http.ResponseWriter, r *http.Request) {
 // 只删已经在「最近删除」里的；原始文件也从磁盘上删除，不能恢复。返回删了几张、有几个文件没删掉
 func (s *Service) purge(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		IDs []uuid.UUID `json:"ids"`
-		All bool        `json:"all"`
+		IDs             []uuid.UUID `json:"ids"`
+		All             bool        `json:"all"`
+		DeleteOriginals bool        `json:"delete_originals"` // 来源里的照片连原文件一起删（只对能写的来源有效，见 sources.go）
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 2<<20)).Decode(&req); err != nil {
 		httpx.Error(w, http.StatusBadRequest, "请求格式不对")
@@ -127,20 +128,25 @@ func (s *Service) purge(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, fmt.Sprintf("要么带 all，要么选 1 到 %d 张", maxBatch))
 		return
 	}
-	// 成员只能永久删除自己传的：选了别人的报错；「全部永久删除」只删自己传的。管理员不限
+	// 每个人只能永久删除自己传的：选了别人的报错；「全部永久删除」只删自己传的。管理员也一样
 	u := auth.UserFrom(r.Context())
-	var owner *uuid.UUID
-	if !u.IsAdmin {
-		owner = &u.ID
-		if n, err := s.store.othersCount(r.Context(), u.ID, req.IDs); err != nil {
-			httpx.InternalError(w, err)
-			return
-		} else if len(req.IDs) > 0 && n > 0 {
-			httpx.Error(w, http.StatusForbidden, ErrNotYourDelete.Error())
+	owner := &u.ID
+	if n, err := s.store.othersCount(r.Context(), u.ID, req.IDs); err != nil {
+		httpx.InternalError(w, err)
+		return
+	} else if len(req.IDs) > 0 && n > 0 {
+		httpx.Error(w, http.StatusForbidden, ErrNotYourDelete.Error())
+		return
+	}
+	var deleteFrom map[uuid.UUID]string
+	if req.DeleteOriginals {
+		var err error
+		if deleteFrom, err = s.writableSources(r.Context(), u); err != nil {
+			httpx.Error(w, http.StatusConflict, err.Error())
 			return
 		}
 	}
-	res, err := s.store.PurgeDeleted(r.Context(), req.IDs, owner, u.ID)
+	res, err := s.store.PurgeDeleted(r.Context(), req.IDs, owner, u.ID, deleteFrom)
 	if err != nil {
 		httpx.InternalError(w, err)
 		return

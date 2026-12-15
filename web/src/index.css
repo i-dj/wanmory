@@ -114,6 +114,19 @@
     overscroll-behavior: none;
   }
 
+  /* 内嵌进 YesNAS：滚到头时照常回弹（手指、触控板都一样），和系统里别的地方手感一样（停死了显得生硬）；
+     contain 是只在框里弹，不带着 YesNAS 的页面一起动。
+     滚动条的位置一直留着（scroll + 轨道是透明的，页面不够长时看不到滑块）：从别的菜单点进来时数据还没出来、没有滚动条，
+     数据出来后才冒出来，页面和顶上的按钮就整个往左挪一条滚动条的宽度（抖一下）；留着位置就不会 */
+  :root.embedded {
+    overflow-y: scroll;
+    scrollbar-gutter: stable;
+  }
+  :root.embedded,
+  :root.embedded body {
+    overscroll-behavior-y: contain;
+  }
+
   /* 能点的东西鼠标移上去都是小手（Tailwind 4 默认按钮是箭头） */
   button:not(:disabled),
   [role='button']:not([aria-disabled='true']),
@@ -412,6 +425,16 @@ main[data-enter='b'] header.glass-bar ~ :not(.page-title) {
 .notice-countdown {
   animation: notice-countdown 5s linear forwards;
 }
+/* 内嵌进 YesNAS：提示在右下角，关掉时往右滑出（和 YesNAS 的提示一样） */
+@keyframes notice-out-right {
+  to {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+}
+:root.embedded .notice-card.notice-leaving {
+  animation-name: notice-out-right;
+}
 .notice-card:hover .notice-countdown {
   animation-play-state: paused;
 }
@@ -617,7 +640,7 @@ main[data-enter='b'] header.glass-bar ~ :not(.page-title) {
   .world-flat .pin .sub {
     display: block;
     color: var(--wf-sub);
-    font-size: 11.5px;
+    font-size: 12px;
     line-height: 16px;
   }
   .map-frame .leaflet-control-attribution {
@@ -893,4 +916,207 @@ main[data-enter='b'] header.glass-bar ~ :not(.page-title) {
   .caption-in {
     animation: none;
   }
+}
+
+/* 内嵌进 YesNAS（<html> 上有 embedded 类，见 lib/base.ts、main.tsx）：颜色、字体换成 YesNAS 的，
+   深浅跟着 YesNAS 走（见 lib/theme.ts）。只换变量的值，组件不用改 */
+:root.embedded {
+  --font-sans: 'Inter Variable', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Helvetica Neue', 'Microsoft YaHei', sans-serif;
+  --color-page: #fbfbfd;
+  --color-sidebar: #fbfbfd;
+  --color-surface: #ffffff;
+  --color-well: #ffffff;
+  --color-fg: #1d1d1f;
+  --color-muted: #86868b;
+  --color-line: #ececf0;
+  --color-line-strong: #dcdce1;
+  --color-divider: #ececf0;
+  --color-accent: #0071e3;
+  --color-accent-soft: #e6f0fc;
+  --color-select: #0071e3;
+  --color-on-accent: #ffffff;
+  --color-nav-active: #f0f0f3;
+  --color-nav-active-fg: #1d1d1f;
+  --color-nav-fg: #1d1d1f;
+  --color-danger: #e5484d;
+  --color-ok: #28a46e;
+  --color-warn: #c27a3e;
+}
+
+/* YesNAS 的顶栏盖在框上面（磨砂半透明），--host-top 是它的高度（见 lib/base.ts）：
+   页面顶上让出来，侧边栏和工具栏停在它下面。这里的规则不在 layer 里，比 Tailwind 的 top-0、top-13 优先 */
+:root.embedded body {
+  padding-top: var(--host-top, 0px);
+}
+/* 整页最少一屏高，要减掉上面让出来的顶栏高度：不减的话页面总是比窗口高出一个顶栏，内容再少也有滚动条 */
+:root.embedded #root > .min-h-screen {
+  min-height: calc(100dvh - var(--host-top, 0px));
+}
+:root.embedded aside.sticky {
+  top: var(--host-top, 0px);
+}
+:root.embedded .glass-bar.sticky {
+  top: calc(var(--host-top, 0px) + 3.25rem);
+}
+:root.embedded .below-host {
+  top: var(--host-top, 0px); /* 贴着窗口上沿的（时间线、信息栏）：从 YesNAS 顶栏下面开始 */
+}
+:root.embedded section.h-dvh {
+  height: calc(100dvh - var(--host-top, 0px));
+}
+@media (min-width: 48rem) {
+  :root.embedded aside.sticky {
+    height: calc(100vh - var(--host-top, 0px));
+  }
+  :root.embedded .glass-bar.sticky {
+    top: var(--host-top, 0px);
+  }
+}
+
+/* 内嵌时左侧菜单的样子照着 YesNAS「文件」页的左栏：14px 常规字、16px 图标、36px 的行、灰字白选中、同一种选中底色；
+   菜单在栏里左右留一样宽（和原来一样居中） */
+:root.embedded {
+  --side-sub: #86868b;
+  --side-on: rgb(60 60 67 / 0.06);
+  --side-hover: rgb(60 60 67 / 0.04);
+  /* 滚动条也用 YesNAS 的颜色（细的、和背景同一色系），不用系统那种浅灰粗条 */
+  --side-thumb: #d6d6db;
+  --side-thumb-hover: #bdbdc4;
+}
+/* 内嵌时菜单、对话框只留一道细边：去掉顶上那条内阴影高光（贴着边框，看上去像第二层边框），只留往下的投影 */
+:root.embedded .glass-menu {
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.18);
+}
+:root.embedded.theme-dark .glass-menu,
+:root.embedded .theme-dark .glass-menu {
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.45);
+}
+:root.embedded .glass-dialog {
+  box-shadow: 0 24px 60px rgb(0 0 0 / 0.22);
+}
+:root.embedded.theme-dark .glass-dialog,
+:root.embedded .theme-dark .glass-dialog {
+  box-shadow: 0 24px 60px rgb(0 0 0 / 0.5);
+}
+/* 内嵌时没写字号的文字（设置页的成员名字、各项说明……）也是 14px，和左边菜单一样；浏览器默认是 16px，会比别处大一号 */
+:root.embedded body {
+  font-size: 14px;
+}
+/* 内嵌时对话框不做半透明磨砂（背后的照片会模糊着透出一团光斑），用实心的底色 */
+:root.embedded .glass-dialog {
+  background: var(--color-surface);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+/* 页面框伸到 YesNAS 顶栏下面，滚动条的上端也会被顶栏盖住一截；所以自己画，轨道从顶栏下沿开始（--host-top，见 lib/base.ts）。
+   Firefox 不认 ::-webkit-scrollbar，退回细条加颜色 */
+:root.embedded::-webkit-scrollbar {
+  width: 12px;
+}
+:root.embedded::-webkit-scrollbar-track {
+  background: transparent;
+  margin-top: var(--host-top, 0px);
+}
+:root.embedded::-webkit-scrollbar-thumb {
+  background: var(--side-thumb);
+  border: 3px solid transparent;
+  border-radius: 6px;
+  background-clip: padding-box;
+}
+:root.embedded::-webkit-scrollbar-thumb:hover {
+  background: var(--side-thumb-hover);
+  background-clip: padding-box;
+}
+@supports not selector(::-webkit-scrollbar) {
+  :root.embedded {
+    scrollbar-width: thin;
+    scrollbar-color: var(--side-thumb) transparent;
+  }
+}
+:root.embedded.theme-dark {
+  --side-sub: #959ba6;
+  --side-on: rgb(255 255 255 / 0.06);
+  --side-hover: rgb(255 255 255 / 0.04);
+  --side-thumb: #2b2f38;
+  --side-thumb-hover: #3a3f4a;
+}
+@media (min-width: 48rem) {
+  :root.embedded aside.side nav {
+    gap: 4px;
+  }
+  :root.embedded aside.side .side-row {
+    height: 36px;
+    gap: 10px;
+    padding-inline: 12px;
+    border-radius: 6px;
+    font-size: 14px;
+    line-height: 20px;
+    font-weight: 400;
+    color: var(--side-sub);
+  }
+  :root.embedded aside.side .side-row:hover {
+    background: var(--side-hover);
+    color: var(--color-fg);
+  }
+  :root.embedded aside.side .side-row[aria-current='page'],
+  :root.embedded aside.side .side-row.bg-nav-active {
+    background: var(--side-on);
+    color: var(--color-fg);
+  }
+  :root.embedded aside.side .side-row > svg {
+    width: 16px;
+    height: 16px;
+    stroke-width: 1.7;
+  }
+  :root.embedded aside.side .side-label {
+    padding-inline: 12px;
+    font-weight: 400;
+  }
+}
+
+/* 大图、幻灯片、成长延时自己带 .theme-dark（不管选的什么主题都是深色）：内嵌时也换成 YesNAS 的深色，
+   右边的信息栏、菜单、对话框和 YesNAS 的面板同一种底色，强调色是 YesNAS 的蓝，不再是万象的暖灰和橙 */
+:root.embedded.theme-dark,
+:root.embedded .theme-dark {
+  --color-page: #0a0b0f;
+  --color-sidebar: #0a0b0f;
+  --color-surface: #121419;
+  --color-well: #121419;
+  --color-fg: #edeef0;
+  --color-muted: #959ba6;
+  --color-line: #1f222a;
+  --color-line-strong: #323741;
+  --color-divider: #1d2027;
+  --color-accent: #4c8dff;
+  --color-accent-soft: #15233b;
+  --color-select: #4c8dff;
+  --color-on-accent: #ffffff;
+  --color-nav-active: #1a1d24;
+  --color-nav-active-fg: #edeef0;
+  --color-nav-fg: #c9ccd2;
+  --color-danger: #ff8a8f;
+  --color-ok: #34d399;
+  --color-warn: #c98d62;
+}
+
+/* 内嵌进 YesNAS 的深色：对话框用 YesNAS 面板的冷灰（#121419）实心底，不用万象带暖的灰，也不透出背后的照片 */
+:root.embedded.theme-dark .glass-dialog,
+:root.embedded .theme-dark .glass-dialog {
+  background: var(--color-surface);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+/* iPad 全屏时系统自己有个 ✕，藏掉压在它下面的关闭按钮（见 lib/systemClose.ts） */
+@supports (-webkit-touch-callout: none) {
+  :fullscreen .under-system-close {
+    visibility: hidden;
+  }
+}
+
+/* 不让页面被双指捏合放大、双击放大（车机、平板上容易误触）。需要自己处理手势的地方（地图、查看器、侧边栏）自己设 touch-action，取交集后仍归它们自己 */
+html {
+  touch-action: pan-x pan-y;
+  /* 滚动条的位置一直留着，内容出来后冒出滚动条时页面不会往左挪 */
+  scrollbar-gutter: stable;
 }

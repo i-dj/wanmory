@@ -92,7 +92,7 @@ export default function AlbumDialog({
         onSubmit={submit}
         className={cx(
           'dialog-card glass-dialog max-h-[90vh] w-full overflow-y-auto rounded-dialog p-6 transition-[max-width] duration-200',
-          smart ? 'max-w-180' : 'max-w-105',
+          smart ? 'max-w-130' : 'max-w-105',
         )}
       >
         {/* 和其他弹出窗口（Modal）一样的头：上面居中的圆形图标，下面居中的标题和一行说明；没有「×」 */}
@@ -136,7 +136,7 @@ export default function AlbumDialog({
                 onClick={() => switchKind(k)}
                 className={cx(
                   'flex items-center justify-center gap-1.5 rounded-control py-1.5 text-body font-medium transition',
-                  kind === k ? 'bg-surface text-fg shadow-sm ring-1 ring-line' : 'text-muted hover:text-fg',
+                  kind === k ? 'bg-fg/[0.09] text-fg' : 'text-muted hover:text-fg',
                 )}
               >
                 <KIcon className="size-3.5" strokeWidth={2} />

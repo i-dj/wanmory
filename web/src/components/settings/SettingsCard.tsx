@@ -32,7 +32,7 @@ export default function SettingsCard({
     >
       <div className="flex flex-col gap-4 px-5 pt-5 pb-5 sm:flex-row sm:items-start md:px-6 md:pt-6">
         <div className="min-w-0 flex-1">
-          <h2 className="text-[19px] font-semibold">{title}</h2>
+          <h2 className="text-heading font-semibold">{title}</h2>
           {description && <div className="mt-1.5 text-body text-muted">{description}</div>}
         </div>
         {action && <div className="flex shrink-0 items-center gap-2">{action}</div>}

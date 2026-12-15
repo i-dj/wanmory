@@ -138,7 +138,7 @@ function TimelineScrubber({
       data-keep-selection // 点时间线跳转时不取消选择
       className={cx(
         // 右边一道渐变底色，叠在照片上时年份和小点也看得清
-        'fixed top-0 right-0 bottom-0 z-30 hidden w-20 bg-linear-to-l from-page/90 via-page/60 to-transparent transition-opacity duration-300 select-none',
+        'below-host fixed top-0 right-0 bottom-0 z-30 hidden w-20 bg-linear-to-l from-page/90 via-page/60 to-transparent transition-opacity duration-300 select-none',
         ready && 'md:block',
         // 隐藏时完全不挡照片；出现后整条（包括年份文字）都能点，点年份就跳到那一年的第一张
         shown ? 'opacity-100' : 'pointer-events-none opacity-0',

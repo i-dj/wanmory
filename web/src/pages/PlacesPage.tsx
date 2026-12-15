@@ -1,6 +1,6 @@
 import PageHeader from '@/components/layout/PageHeader'
 import { MapPinned } from 'lucide-react'
-import { type ReactNode, useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import WorldFootprint from '@/components/photos/WorldFootprint'
 import { FilterMenu } from '@/components/photos/ViewMenus'
 import CoverCard, { ALBUM_GRID } from '@/components/ui/CoverCard'
@@ -8,10 +8,11 @@ import Segmented from '@/components/ui/Segmented'
 import { useLookups } from '@/hooks/useLookups'
 import { usePersisted } from '@/hooks/usePersisted'
 import { assetPoints, assetThumbUrl } from '@/lib/api'
+import EmptyState from '@/components/ui/EmptyState'
 import { cx } from '@/lib/cx'
 import { formatCoords, formatMonthSpan } from '@/lib/format'
 import { matchPoint, setFootprintFilter, useFootprintFilter } from '@/lib/footprintFilter'
-import { cityInfo, type CityInfo, useMapsEnabled } from '@/lib/geo'
+import { cityInfo, peekCityInfo, type CityInfo, useMapsEnabled } from '@/lib/geo'
 import { type City, cityFilter, citySpec, groupByCity, mergeCities } from '@/lib/places'
 import type { Point } from '@/lib/pins'
 import { cityPath } from '@/lib/views'
@@ -53,6 +54,7 @@ export default function PlacesPage({ navigate }: { navigate: (to: string) => voi
     (c) => c.key,
     (c) => cityInfo(c.lat, c.lon),
     mapsOn === true,
+    (c) => peekCityInfo(c.lat, c.lon),
   )
   // 同名的合成一个（一个大城市两头离得远时会分成两个）；不同省的同名城市不合
   const merged = useMemo(() => {
@@ -95,13 +97,14 @@ export default function PlacesPage({ navigate }: { navigate: (to: string) => voi
       )}
 
       {points && points.length === 0 && (
-        <Empty>
-          {all?.length
-            ? t('没有符合筛选的照片。')
-            : t('还没有带地点的照片。手机拍照时打开定位，照片里就会记下拍摄地点。')}
-        </Empty>
+        <EmptyState
+          icon={MapPinned}
+          title={all?.length ? t('没有符合筛选的照片') : t('还没有带地点的照片')}
+          hint={all?.length ? undefined : t('手机拍照时打开定位，照片里就会记下拍摄地点。')}
+        />
       )}
-      {onMap && count > 0 && (
+      {/* 在线地图开没开还没读到时先不画：读到前后 online 变了，地图会整个重建，看着像闪两下 */}
+      {onMap && count > 0 && mapsOn !== null && (
         <div className="mt-4 min-h-80 flex-1">
           <WorldFootprint points={points!} cities={merged} infos={infos} online={mapsOn === true} navigate={navigate} />
         </div>
@@ -110,7 +113,7 @@ export default function PlacesPage({ navigate }: { navigate: (to: string) => voi
       {mode === 'grid' &&
         groups.map((g) => (
           <section key={g.label} className="mt-8">
-            {groups.length > 1 && <h2 className="text-[22px] leading-tight font-semibold">{g.label}</h2>}
+            {groups.length > 1 && <h2 className="text-heading font-semibold">{g.label}</h2>}
             <ul className={cx('mt-3', ALBUM_GRID)}>
               {g.cities.map((c) => (
                 <li key={c.key}>
@@ -138,15 +141,6 @@ function summary(countries: number, cities: number, items: number): string {
   const parts = [t('{v0} 个城市', { v0: cities.toLocaleString() }), t('{v0} 项', { v0: items.toLocaleString() })]
   if (countries > 0) parts.unshift(t('{v0} 个国家', { v0: countries.toLocaleString() }))
   return parts.join(' · ')
-}
-
-function Empty({ children }: { children: ReactNode }) {
-  return (
-    <div className="mt-16 flex flex-col items-center text-center text-muted">
-      <MapPinned className="size-12" strokeWidth={1.2} />
-      <p className="mt-3 max-w-md text-body">{children}</p>
-    </div>
-  )
 }
 
 interface Group {

@@ -18,8 +18,42 @@ export default function MemoriesStrip({
   filter: Pick<Filter, 'kinds' | 'uploaders'> // 筛选菜单选的类型、成员：回忆也只算这些照片
 }) {
   const memories = useMemories(filter)
-  if (!memories?.length) return null
+  useEffect(() => {
+    if (!memories) return
+    try {
+      localStorage.setItem(KNOWN_KEY, memories.length ? '1' : '0')
+    } catch {
+      /* 存不了就算了 */
+    }
+  }, [memories])
+  // 上次有回忆的话，读的时候先占着位置，读到后原地换成卡片，下面的内容不会被撑下去、抖一下
+  if (!memories) return readKnown() ? <MemoriesPlaceholder /> : null
+  if (!memories.length) return null
   return <Strip memories={memories} navigate={navigate} />
+}
+
+const KNOWN_KEY = 'wanmory.hasMemories'
+const readKnown = () => {
+  try {
+    return localStorage.getItem(KNOWN_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+function MemoriesPlaceholder() {
+  return (
+    <section aria-hidden="true" className="mt-9 mb-6 w-full min-w-0">
+      <h2 className="flex items-center gap-2 text-heading font-semibold">
+        <Sparkles className="size-4 text-accent" strokeWidth={2} />
+        {t('那年今天')}
+      </h2>
+      {/* 卡片那一行上下各有 p-1.5 的内边距，占位也留出，换成卡片时高度才一样 */}
+      <div className="mt-3 py-1.5">
+        <div className="h-40 rounded-2xl bg-fg/[0.04] md:h-44" />
+      </div>
+    </section>
+  )
 }
 
 const CARD_MIN = 288 // 每张卡片至少这么宽（px）
@@ -39,8 +73,8 @@ function Strip({
   const fit = width ? Math.max(1, Math.floor((width + GAP) / (CARD_MIN + GAP))) : memories.length
   return (
     <section aria-label={t('那年今天')} className="mt-9 mb-6 w-full min-w-0">
-      <h2 className="flex items-center gap-2 text-[20px] font-bold tracking-tight">
-        <Sparkles className="size-5 text-accent" strokeWidth={2} />
+      <h2 className="flex items-center gap-2 text-heading font-semibold">
+        <Sparkles className="size-4 text-accent" strokeWidth={2} />
         {t('那年今天')}
       </h2>
       {/* 四周留出 6 像素，指上去时卡片外面那圈框（隔 2 像素、粗 2 像素）不被切掉 */}
@@ -76,13 +110,13 @@ function MemoryCard({ memory, covers, onOpen }: { memory: Memory; covers: Asset[
     <button
       type="button"
       onClick={onOpen}
-      className="group relative block h-56 w-full cursor-pointer overflow-hidden rounded-2xl bg-line text-left ring-accent ring-offset-2 ring-offset-page outline-none focus-visible:ring-2 md:h-64"
+      className="group relative block h-40 w-full cursor-pointer overflow-hidden rounded-2xl bg-line text-left ring-accent ring-offset-2 ring-offset-page outline-none focus-visible:ring-2 md:h-44"
     >
       {main && <Cover asset={main} className="flex size-full" />}
       <span className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end gap-3 bg-linear-to-t from-black/80 via-black/35 to-transparent px-5.5 pt-20 pb-5 text-white">
         <span className="min-w-0 flex-1">
           <span className="block text-chip font-medium text-white/85">{memory.label}</span>
-          <span className="mt-1.5 block truncate text-[22px] leading-tight font-bold tracking-tight text-shadow-sm">
+          <span className="mt-1.5 block truncate text-heading leading-tight font-semibold text-shadow-sm">
             {place ?? memory.detail}
           </span>
           {place && <span className="mt-1.5 block text-body text-white/75 tabular-nums">{memory.detail}</span>}

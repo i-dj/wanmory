@@ -38,11 +38,11 @@ export default function PersonHero({
         <div className="min-w-0">
           {/* 名字后面跟着年龄（灰字，同一行） */}
           <div className="flex min-w-0 items-baseline gap-3">
-            <span className="truncate text-[24px] leading-tight font-bold tracking-tight md:text-[28px]">
+            <span className="truncate text-title leading-tight font-semibold">
               {personName(person)}
             </span>
             {person.birthday && birthdayText(person.birthday) && (
-              <span className="shrink-0 text-[17px] text-muted">{birthdayText(person.birthday)}</span>
+              <span className="shrink-0 text-body text-muted">{birthdayText(person.birthday)}</span>
             )}
           </div>
           <SubLine person={person} stats={stats} onEditBirthday={guest ? undefined : () => setEditingBirthday(true)} />
