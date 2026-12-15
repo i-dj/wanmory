@@ -3,6 +3,13 @@
 // A version missing here (or with a different number of bullets) falls back to the English original.
 
 const changelog: Record<string, string[]> = {
+  'v0.7.0': [
+    "Sources de photos : quand Wanmory fonctionne dans YesNAS, chaque membre peut ajouter des dossiers du NAS dans Réglages → Sources de photos. Les dossiers sont analysés sur place toutes les 15 minutes et les fichiers ne sont jamais déplacés ; on ne peut ajouter que des dossiers que l'on a le droit de lire dans YesNAS, et un dossier qui passe hors ligne garde ses photos jusqu'à son retour",
+    "Les administrateurs ne voient plus que leurs propres photos et celles qu'on partage avec eux, comme les autres membres ; les photos du dossier source de quelqu'un d'autre ne sont visibles par personne d'autre",
+    "Lors de la suppression définitive de photos venant d'un dossier source où vous pouvez écrire, on demande maintenant s'il faut aussi supprimer les fichiers originaux ; sinon seule l'entrée de la bibliothèque est retirée et les fichiers restent en place",
+    "Correction : les boutons en haut de la visionneuse étaient difficiles à voir sur les photos claires ; le dégradé du haut est plus sombre et les icônes ont une ombre",
+    "Correction : la page d'accueil sautait vers le bas à la fin du chargement de « Ce jour-là » ; elle garde maintenant sa place. Les pages sans photos affichent partout le même court message",
+  ],
   'v0.6.2': [
     "Correctif : Le diaporama pouvait rester figé sur sa première image pendant que le compteur avançait, lorsqu’il commençait par deux photos portrait côte à côte dans une fenêtre large ; une vidéo qui ne démarre pas est désormais passée au bout de 8 secondes",
     "La Sélection IA écarte les photos de mauvaise qualité : PNG (captures d’écran et images enregistrées), photos de moins de 3 mégapixels, fichiers de moins de 500 Ko ou trop compressés pour leur taille, et photos dont tous les visages sont flous. Les couvertures de « Ce jour-là » et les bannières d’album les placent en dernier",

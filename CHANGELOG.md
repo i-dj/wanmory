@@ -4,6 +4,14 @@ Each version's section becomes the notes of its GitHub Release, which Settings �
 Newest first; headings look like `## v0.5.1 — 2026-11-17`. Fixes start with `Fix: `.
 Translations live in `website/src/i18n/locales/<lang>/changelog.ts`, one string per bullet in the same order.
 
+## v0.7.0 — 2026-12-15
+
+- Photo sources: when Wanmory runs inside YesNAS, each member can add folders on the NAS in Settings → Photo sources. Folders are scanned where they are every 15 minutes and the files are never moved; you can only add folders you have permission to read in YesNAS, and a folder that goes offline keeps its photos until it is back
+- Admins now see only their own photos and the ones shared with them, like every other member; photos from someone else's source folder are never visible to anyone else
+- Deleting photos permanently now asks whether to delete the original files too, for photos from a source folder you can write to; otherwise only the library entry is removed and the files stay where they are
+- Fix: The buttons at the top of the photo viewer were hard to see over bright photos; the top shade is darker and the icons have a shadow
+- Fix: The home page jumped down when On this day finished loading; it now keeps its place. Pages with no photos show the same short message everywhere
+
 ## v0.6.2 — 2026-11-24
 
 - Fix: The slideshow could freeze on its first picture while the slide counter kept going, when it started on two portrait photos shown side by side in a wide window; a video slide that never starts playing is now skipped after 8 seconds

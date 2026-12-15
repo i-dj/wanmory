@@ -3,6 +3,13 @@
 // A version missing here (or with a different number of bullets) falls back to the English original.
 
 const changelog: Record<string, string[]> = {
+  'v0.7.0': [
+    "Fotoquellen: Läuft Wanmory in YesNAS, kann jedes Mitglied unter Einstellungen → Fotoquellen Ordner auf dem NAS hinzufügen. Die Ordner werden an Ort und Stelle alle 15 Minuten durchsucht, die Dateien werden nie verschoben; man kann nur Ordner hinzufügen, für die man in YesNAS Leserechte hat, und ein Ordner, der offline geht, behält seine Fotos, bis er wieder da ist",
+    "Admins sehen jetzt wie alle anderen Mitglieder nur ihre eigenen und die mit ihnen geteilten Fotos; Fotos aus dem Quellordner eines anderen sind für niemand sonst sichtbar",
+    "Beim endgültigen Löschen von Fotos aus einem Quellordner, in den man schreiben darf, wird jetzt gefragt, ob auch die Originaldateien gelöscht werden sollen; sonst wird nur der Eintrag in der Bibliothek entfernt und die Dateien bleiben liegen",
+    "Fix: Die Schaltflächen oben im Fotobetrachter waren auf hellen Fotos schwer zu erkennen; die obere Abdunkelung ist stärker und die Symbole haben einen Schatten",
+    "Fix: Die Startseite sprang nach unten, sobald „An diesem Tag“ fertig geladen war; sie behält jetzt ihre Position. Seiten ohne Fotos zeigen überall denselben kurzen Hinweis",
+  ],
   'v0.6.2': [
     "Fix: Die Diashow konnte auf dem ersten Bild stehen bleiben, während der Zähler weiterlief, wenn sie in einem breiten Fenster mit zwei nebeneinander gezeigten Hochformatfotos begann; ein Video, das nicht startet, wird jetzt nach 8 Sekunden übersprungen",
     "Die KI-Auswahl lässt Fotos schlechter Qualität weg: PNGs (Screenshots und gespeicherte Bilder), Fotos unter 3 Megapixeln, Dateien unter 500 KB oder für ihre Größe stark komprimiert sowie Fotos, auf denen alle Gesichter unscharf sind. Titelbilder unter „An diesem Tag“ und Album-Banner stellen solche Fotos nach hinten",

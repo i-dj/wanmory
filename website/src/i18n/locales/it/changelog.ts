@@ -3,6 +3,13 @@
 // A version missing here (or with a different number of bullets) falls back to the English original.
 
 const changelog: Record<string, string[]> = {
+  'v0.7.0': [
+    "Fonti delle foto: quando Wanmory gira dentro YesNAS, ogni membro può aggiungere cartelle del NAS in Impostazioni → Fonti delle foto. Le cartelle vengono scansionate dove sono ogni 15 minuti e i file non vengono mai spostati; si possono aggiungere solo cartelle che in YesNAS si ha il permesso di leggere, e una cartella che va offline conserva le sue foto finché non torna",
+    "Gli amministratori ora vedono solo le proprie foto e quelle condivise con loro, come gli altri membri; le foto della cartella fonte di un altro non sono visibili a nessun altro",
+    "Eliminando definitivamente foto di una cartella fonte in cui si può scrivere, ora viene chiesto se eliminare anche i file originali; altrimenti viene rimossa solo la voce dalla libreria e i file restano dove sono",
+    "Correzione: i pulsanti in alto nel visualizzatore di foto si vedevano male sulle foto chiare; la sfumatura in alto è più scura e le icone hanno un'ombra",
+    "Correzione: la pagina iniziale scattava verso il basso quando «Accadde oggi» finiva di caricarsi; ora mantiene la sua posizione. Le pagine senza foto mostrano ovunque lo stesso breve messaggio",
+  ],
   'v0.6.2': [
     "Correzione: La presentazione poteva bloccarsi sulla prima immagine mentre il contatore andava avanti, quando iniziava con due foto verticali affiancate in una finestra larga; un video che non parte viene ora saltato dopo 8 secondi",
     "La Selezione IA esclude le foto di bassa qualità: PNG (screenshot e immagini salvate), foto sotto i 3 megapixel, file sotto i 500 KB o troppo compressi per le loro dimensioni, e foto in cui tutti i volti sono sfocati. Le copertine di «Accadde oggi» e i banner degli album le mettono in fondo",

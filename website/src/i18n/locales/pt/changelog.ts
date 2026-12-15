@@ -3,6 +3,13 @@
 // A version missing here (or with a different number of bullets) falls back to the English original.
 
 const changelog: Record<string, string[]> = {
+  'v0.7.0': [
+    "Fontes de fotos: quando o Wanmory roda dentro do YesNAS, cada membro pode adicionar pastas do NAS em Definições → Fontes de fotos. As pastas são analisadas onde estão a cada 15 minutos e os ficheiros nunca são movidos; só se podem adicionar pastas que se tem permissão de leitura no YesNAS, e uma pasta que fique offline mantém as suas fotos até voltar",
+    "Os administradores passam a ver apenas as suas próprias fotos e as partilhadas com eles, como os outros membros; as fotos da pasta de origem de outra pessoa não são vistas por mais ninguém",
+    "Ao apagar fotos definitivamente de uma pasta de origem onde se pode escrever, pergunta-se agora se os ficheiros originais também devem ser apagados; caso contrário, só se remove a entrada da biblioteca e os ficheiros ficam onde estão",
+    "Correção: os botões no topo do visualizador de fotos viam-se mal sobre fotos claras; o degradé do topo é mais escuro e os ícones têm sombra",
+    "Correção: a página inicial saltava para baixo quando «Neste dia» acabava de carregar; agora mantém o seu lugar. As páginas sem fotos mostram a mesma mensagem curta em todo o lado",
+  ],
   'v0.6.2': [
     "Correção: A apresentação podia congelar na primeira imagem enquanto o contador seguia, quando começava com duas fotos verticais lado a lado em uma janela larga; um vídeo que não começa a tocar agora é pulado após 8 segundos",
     "A Seleção da IA deixa de fora fotos de baixa qualidade: PNG (capturas de tela e imagens salvas), fotos com menos de 3 megapixels, arquivos com menos de 500 KB ou muito comprimidos para o tamanho, e fotos em que todos os rostos estão borrados. As capas de “Neste dia” e os banners de álbum colocam essas fotos por último",

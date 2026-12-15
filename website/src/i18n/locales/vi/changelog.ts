@@ -3,6 +3,13 @@
 // A version missing here (or with a different number of bullets) falls back to the English original.
 
 const changelog: Record<string, string[]> = {
+  'v0.7.0': [
+    "Nguồn ảnh: khi Wanmory chạy bên trong YesNAS, mỗi thành viên có thể thêm thư mục trên NAS trong Cài đặt → Nguồn ảnh. Thư mục được quét tại chỗ mỗi 15 phút và tệp không bao giờ bị di chuyển; chỉ thêm được thư mục mà bạn có quyền đọc trong YesNAS, và thư mục bị ngoại tuyến vẫn giữ ảnh cho đến khi nó trở lại",
+    "Quản trị viên giờ cũng chỉ thấy ảnh của mình và ảnh được chia sẻ, giống các thành viên khác; ảnh trong thư mục nguồn của người khác không ai khác nhìn thấy",
+    "Khi xóa vĩnh viễn ảnh từ thư mục nguồn mà bạn có quyền ghi, giờ sẽ hỏi có xóa luôn tệp gốc không; nếu không, chỉ mục trong thư viện bị gỡ và tệp vẫn nằm nguyên chỗ",
+    "Sửa lỗi: các nút ở đầu trình xem ảnh khó nhìn trên ảnh sáng; lớp tối phía trên đậm hơn và biểu tượng có đổ bóng",
+    "Sửa lỗi: trang chủ bị nhảy xuống khi «Ngày này năm xưa» tải xong; giờ giữ nguyên vị trí. Các trang không có ảnh hiện cùng một thông báo ngắn ở mọi nơi",
+  ],
   'v0.6.2': [
     "Sửa lỗi: Trình chiếu có thể đứng yên ở hình đầu tiên trong khi bộ đếm vẫn chạy, khi bắt đầu bằng hai ảnh dọc đặt cạnh nhau trên cửa sổ rộng; video mãi không phát được giờ sẽ bị bỏ qua sau 8 giây",
     "AI chọn lọc không còn chọn ảnh chất lượng kém: PNG (ảnh chụp màn hình, ảnh đã lưu), ảnh dưới 3 megapixel, tệp dưới 500 KB hoặc bị nén quá mức so với kích thước, và ảnh mà mọi khuôn mặt đều mờ. Ảnh bìa “Ngày này năm xưa” và ảnh bìa album cũng xếp những ảnh này xuống cuối",

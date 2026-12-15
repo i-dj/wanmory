@@ -3,6 +3,13 @@
 // A version missing here (or with a different number of bullets) falls back to the English original.
 
 const changelog: Record<string, string[]> = {
+  'v0.7.0': [
+    "Fuentes de fotos: cuando Wanmory se usa dentro de YesNAS, cada miembro puede añadir carpetas del NAS en Ajustes → Fuentes de fotos. Las carpetas se analizan donde están cada 15 minutos y los archivos nunca se mueven; solo se pueden añadir carpetas con permiso de lectura en YesNAS, y una carpeta que se desconecta conserva sus fotos hasta que vuelva",
+    "Los administradores ahora ven solo sus propias fotos y las que les comparten, igual que el resto de miembros; las fotos de la carpeta de origen de otra persona no las ve nadie más",
+    "Al borrar fotos de forma permanente, si vienen de una carpeta de origen donde puedes escribir, se pregunta si también quieres borrar los archivos originales; si no, solo se quita la entrada de la biblioteca y los archivos se quedan donde están",
+    "Corrección: los botones de la parte superior del visor de fotos apenas se veían sobre fotos claras; el degradado superior es más oscuro y los iconos tienen sombra",
+    "Corrección: la página de inicio saltaba hacia abajo cuando terminaba de cargar «Tal día como hoy»; ahora mantiene su sitio. Las páginas sin fotos muestran el mismo mensaje breve en todas partes",
+  ],
   'v0.6.2': [
     "Corrección: La presentación podía quedarse congelada en la primera imagen mientras el contador seguía avanzando, cuando empezaba con dos fotos verticales mostradas una junto a otra en una ventana ancha; un vídeo que no llega a reproducirse se salta ahora a los 8 segundos",
     "La Selección de IA deja fuera las fotos de baja calidad: PNG (capturas e imágenes guardadas), fotos de menos de 3 megapíxeles, archivos de menos de 500 KB o muy comprimidos para su tamaño, y fotos en las que todas las caras salen borrosas. Las portadas de «Un día como hoy» y los banners de álbum dejan esas fotos para el final",
