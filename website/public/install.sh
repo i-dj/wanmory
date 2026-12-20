@@ -14,7 +14,7 @@
 #   --dry-run       Check the system and write config files only; do not pull images or start
 # Environment variables (also honoured with -y): WANMORY_PORT, WANMORY_DOMAIN, WANMORY_DB_PASSWORD, WANMORY_DB_DIR,
 #   WANMORY_TZ, WANMORY_DATA_DIR, WANMORY_MODELS_DIR, WANMORY_PHOTOS (comma-separated; read-only unless suffixed :rw),
-#   WANMORY_REGISTRY, WANMORY_VERSION
+#   WANMORY_REGISTRY (default: Docker Hub or ghcr.io, whichever answers faster), WANMORY_VERSION
 
 set -euo pipefail
 
@@ -492,6 +492,46 @@ if [ "$ASSUME_YES" = 0 ] && [ ! -f "$INSTALL_DIR/docker-compose.override.yml" ] 
 fi
 
 # ---------- 3. write configuration ----------
+# ---------- image registry ----------
+# The same images are on Docker Hub (docker.io/yuzbit) and GitHub (ghcr.io/i-dj). Unless WANMORY_REGISTRY is set
+# (by the user or in a kept .env), use whichever answers, the faster one when both do. Docker set up with a
+# registry mirror (common in mainland China) pulls Docker Hub through the mirror, so that counts as Docker Hub working.
+registry_time() {
+  # Seconds to reach the registry's API (it answers 401 without a login, which still means it works); empty if unreachable
+  local code t
+  read -r code t < <(curl -s -o /dev/null --connect-timeout 4 --max-time 6 -w '%{http_code} %{time_total}' "$1" 2>/dev/null || true)
+  case "$code" in 200 | 401) awk -v t="$t" 'BEGIN { printf "%.2f", t }' ;; esac
+}
+pick_registry() {
+  local hub gh
+  if docker info 2>/dev/null | grep -qi 'registry mirrors'; then
+    ok "Images: Docker Hub (through Docker's registry mirror)"
+    WANMORY_REGISTRY=docker.io/yuzbit
+    return
+  fi
+  if ! command -v curl >/dev/null 2>&1; then
+    WANMORY_REGISTRY=docker.io/yuzbit
+    return
+  fi
+  hub=$(registry_time https://registry-1.docker.io/v2/)
+  gh=$(registry_time https://ghcr.io/v2/)
+  if [ -n "$hub" ] && { [ -z "$gh" ] || awk -v a="$hub" -v b="$gh" 'BEGIN { exit !(a <= b) }'; }; then
+    WANMORY_REGISTRY=docker.io/yuzbit
+    ok "Images: Docker Hub (${hub}s; GitHub ${gh:-unreachable}${gh:+s})"
+  elif [ -n "$gh" ]; then
+    WANMORY_REGISTRY=ghcr.io/i-dj
+    ok "Images: GitHub ghcr.io (${gh}s; Docker Hub ${hub:-unreachable}${hub:+s})"
+  else
+    WANMORY_REGISTRY=docker.io/yuzbit
+    warn "Neither Docker Hub nor ghcr.io answered; trying Docker Hub. If pulling fails, set WANMORY_REGISTRY to a mirror in .env"
+  fi
+}
+if [ -z "${WANMORY_REGISTRY:-}" ]; then
+  pick_registry
+  # a kept .env from an older install has no registry line: add the one picked
+  [ "$REUSE_ENV" = 1 ] && echo "WANMORY_REGISTRY=$WANMORY_REGISTRY" >>"$INSTALL_DIR/.env"
+fi
+
 step "Writing configuration"
 
 if [ "$REUSE_ENV" = 0 ]; then
