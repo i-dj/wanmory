@@ -3,6 +3,9 @@
 // A version missing here (or with a different number of bullets) falls back to the English original.
 
 const changelog: Record<string, string[]> = {
+  'v0.7.2': [
+    "在 YesNAS 設定時選裝的萬象會自動用 YesNAS 登入：打開就是 YesNAS 裡正登入著的人，不必先建立管理員（YesNAS 的管理員在萬象裡也是管理員）",
+  ],
   'v0.7.1': [
     "萬象在 YesNAS 裡使用時，你上傳的照片存進你自己在 NAS 上的「照片」資料夾（手機備份放在單獨的資料夾裡，並放進同名相簿），上傳進度顯示在 YesNAS 的背景任務裡",
     "照片來源可以移動到別的資料夾：檔案在背景一個一個地搬，搬的過程中每張照片都能正常開啟",

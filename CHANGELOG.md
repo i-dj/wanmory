@@ -4,6 +4,10 @@ Each version's section becomes the notes of its GitHub Release, which Settings �
 Newest first; headings look like `## v0.5.1 — 2026-11-17`. Fixes start with `Fix: `.
 Translations live in `website/src/i18n/locales/<lang>/changelog.ts`, one string per bullet in the same order.
 
+## v0.7.2 — 2026-12-20
+
+- Wanmory installed during YesNAS setup signs in with YesNAS by itself: it opens already signed in as whoever is signed in to YesNAS, with no admin to create first (YesNAS admins are Wanmory admins too)
+
 ## v0.7.1 — 2026-12-19
 
 - Inside YesNAS, the photos you upload are saved in your own Photos folder on the NAS (phone backups in a folder of their own, and in an album of the same name), and uploads show in YesNAS's background tasks

@@ -3,6 +3,9 @@
 // A version missing here (or with a different number of bullets) falls back to the English original.
 
 const changelog: Record<string, string[]> = {
+  'v0.7.2': [
+    "YesNAS 설정 중에 함께 설치한 Wanmory는 YesNAS로 자동 로그인합니다. 열면 바로 YesNAS에 로그인한 사람으로 사용할 수 있고, 먼저 관리자를 만들 필요가 없습니다(YesNAS 관리자는 Wanmory에서도 관리자입니다)",
+  ],
   'v0.7.1': [
     "YesNAS 안에서 사용할 때 업로드한 사진은 NAS에 있는 내 '사진' 폴더에 저장됩니다(휴대폰 백업은 별도 폴더에, 같은 이름의 앨범에도 들어갑니다). 업로드 진행 상황은 YesNAS의 백그라운드 작업에 표시됩니다",
     "사진 소스를 다른 폴더로 옮길 수 있습니다. 파일은 백그라운드에서 하나씩 옮겨지고, 옮기는 동안에도 모든 사진을 볼 수 있습니다",

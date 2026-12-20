@@ -3,6 +3,9 @@
 // A version missing here (or with a different number of bullets) falls back to the English original.
 
 const changelog: Record<string, string[]> = {
+  'v0.7.2': [
+    "Wird Wanmory bei der Einrichtung von YesNAS mit installiert, meldet es sich selbst über YesNAS an: Es öffnet sich direkt mit der Person, die in YesNAS angemeldet ist, ohne dass zuerst ein Admin angelegt werden muss (YesNAS-Admins sind auch in Wanmory Admins)",
+  ],
   'v0.7.1': [
     "In YesNAS werden deine hochgeladenen Fotos in deinem eigenen Fotos-Ordner auf dem NAS gespeichert (Handy-Backups in einem eigenen Ordner und in einem gleichnamigen Album), und Uploads erscheinen in den Hintergrundaufgaben von YesNAS",
     "Fotoquellen lassen sich in einen anderen Ordner verschieben: Die Dateien werden im Hintergrund einzeln verschoben, und jedes Foto bleibt dabei aufrufbar",

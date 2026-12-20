@@ -3,6 +3,9 @@
 // A version missing here (or with a different number of bullets) falls back to the English original.
 
 const changelog: Record<string, string[]> = {
+  'v0.7.2': [
+    "Wanmory được cài trong lúc thiết lập YesNAS tự đăng nhập bằng YesNAS: mở ra là dùng ngay với người đang đăng nhập YesNAS, không cần tạo quản trị viên trước (quản trị viên YesNAS cũng là quản trị viên trong Wanmory)",
+  ],
   'v0.7.1': [
     "Khi dùng trong YesNAS, ảnh bạn tải lên được lưu vào thư mục Ảnh của riêng bạn trên NAS (bản sao lưu từ điện thoại nằm trong thư mục riêng và trong album cùng tên), và tiến độ tải lên hiện trong tác vụ nền của YesNAS",
     "Nguồn ảnh có thể chuyển sang thư mục khác: các tệp được chuyển dần trong nền từng tệp một, và mọi ảnh vẫn mở được trong lúc chuyển",

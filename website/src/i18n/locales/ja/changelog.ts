@@ -3,6 +3,9 @@
 // A version missing here (or with a different number of bullets) falls back to the English original.
 
 const changelog: Record<string, string[]> = {
+  'v0.7.2': [
+    "YesNAS のセットアップで一緒に入れた Wanmory は YesNAS で自動的にサインインします。開くとすぐ YesNAS にサインインしている人として使え、先に管理者を作る必要はありません（YesNAS の管理者は Wanmory でも管理者です）",
+  ],
   'v0.7.1': [
     "YesNAS 内で使うと、アップロードした写真は NAS 上の自分の「写真」フォルダに保存されます（スマホのバックアップは専用フォルダに入り、同じ名前のアルバムにも入ります）。アップロードの進み具合は YesNAS のバックグラウンドタスクに表示されます",
     "写真ソースを別のフォルダへ移動できます。ファイルはバックグラウンドで 1 つずつ移され、移動中もすべての写真を開けます",
