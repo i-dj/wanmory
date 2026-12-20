@@ -8,7 +8,7 @@
 // 回答 {"releases": [{version, name, notes, url, published_at, translations}]}，新的在前，字段和 Go 的 version.Release 一样。
 // 可选环境变量 GITHUB_TOKEN（只读）提高 GitHub 接口的次数上限，不设也够用
 
-const REPO = 'i-dj/wanmory'
+const REPO = 'yuzbit/wanmory'
 
 type GitHubRelease = {
   tag_name: string

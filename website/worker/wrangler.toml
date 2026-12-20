@@ -5,7 +5,7 @@ main = "src/index.ts"
 compatibility_date = "2025-06-01"
 
 [vars]
-GITHUB_REPO = "i-dj/wanmory"                                    # Issue 提交到哪个仓库
+GITHUB_REPO = "yuzbit/wanmory"                                    # Issue 提交到哪个仓库
 ALLOWED_ORIGINS = "https://wanmory.com,http://localhost:5180"   # 允许哪些网页调用，逗号分隔
 RATE_LIMIT_PER_HOUR = "5"                                       # 同一个 IP 每小时最多提交几次
 

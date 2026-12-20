@@ -12,7 +12,7 @@
 #   WANMORY_MODELS_DIR   AI models (default ./models)
 #   WANMORY_DB_DIR       Database directory (default: the pgdata volume)
 #   WANMORY_VERSION      Image tag (default latest)
-#   WANMORY_REGISTRY     Image registry (default docker.io/yuzbit; also on ghcr.io/i-dj)
+#   WANMORY_REGISTRY     Image registry (default docker.io/yuzbit; also on ghcr.io/yuzbit)
 
 services:
   postgres:

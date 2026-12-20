@@ -23,7 +23,7 @@ const (
 )
 
 // DefaultRepo 是官方版本所在的仓库。检查它的新版本时先问官网（feedURL），问不到再直接问 GitHub
-const DefaultRepo = "i-dj/wanmory"
+const DefaultRepo = "yuzbit/wanmory"
 
 // feedURL 是官网上的版本列表（website/api/updates.ts）：GitHub 上已经发布的版本（镜像推上去以后才发布），
 // 合好了各语言的译文。官网替我们问 GitHub 并缓存，相册只连 wanmory.com：

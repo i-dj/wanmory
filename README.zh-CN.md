@@ -4,7 +4,7 @@
 
 万象是一个开源、自托管的 AI 相册。用 Docker 部署到 NAS、树莓派或任何一台自己的服务器上，照片、缩略图和 AI 识别结果都留在自己的设备里：不上云，不订阅。
 
-[官网](https://wanmory.com/zh/) · [部署与文档](https://wanmory.com/zh/docs/) · [在线演示](https://demo.wanmory.com) · [版本发布](https://github.com/i-dj/wanmory/releases)
+[官网](https://wanmory.com/zh/) · [部署与文档](https://wanmory.com/zh/docs/) · [在线演示](https://demo.wanmory.com) · [版本发布](https://github.com/yuzbit/wanmory/releases)
 
 ![万象：图库和 AI 精选](docs/screenshot-zh.jpg)
 
@@ -35,7 +35,7 @@ curl -fsSL https://wanmory.com/install.sh | bash
 
 ```bash
 mkdir -p ~/wanmory && cd ~/wanmory
-curl -fsSLO https://raw.githubusercontent.com/i-dj/wanmory/main/docker/docker-compose.yml
+curl -fsSLO https://raw.githubusercontent.com/yuzbit/wanmory/main/docker/docker-compose.yml
 echo "WANMORY_DB_PASSWORD=$(openssl rand -hex 16)" > .env
 docker compose up -d
 ```
@@ -79,7 +79,7 @@ curl -fsSL https://wanmory.com/uninstall.sh | bash
 | `WANMORY_MODELS_DIR` | `./models` | AI 模型（1–4 GB） |
 | `WANMORY_DB_DIR` | Docker 数据卷 `pgdata` | 数据库目录，请放在本地磁盘，不要放在网络共享上 |
 | `WANMORY_VERSION` | `latest` | 镜像版本 |
-| `WANMORY_REGISTRY` | `docker.io/yuzbit` | 镜像仓库；同样的镜像也在 `ghcr.io/i-dj`，拉不动时也可以换成 Docker Hub 的镜像源 |
+| `WANMORY_REGISTRY` | `docker.io/yuzbit` | 镜像仓库；同样的镜像也在 `ghcr.io/yuzbit`，拉不动时也可以换成 Docker Hub 的镜像源 |
 
 ## 导入已有的照片
 
@@ -121,7 +121,7 @@ curl -fsSL https://wanmory.com/uninstall.sh | bash
 ```bash
 # macOS / Linux
 curl -LsSf https://astral.sh/uv/install.sh | sh
-git clone https://github.com/i-dj/wanmory.git && cd wanmory/ml
+git clone https://github.com/yuzbit/wanmory.git && cd wanmory/ml
 uv sync --extra torch                      # 没有显卡可以只 uv sync（下面也去掉 --extra torch）
 export WANMORY_ML_TOKEN=$(openssl rand -hex 24)
 WANMORY_FACE_MODEL_PRELOAD=1 uv run --extra torch python -m wanmory_ml
@@ -130,7 +130,7 @@ WANMORY_FACE_MODEL_PRELOAD=1 uv run --extra torch python -m wanmory_ml
 ```powershell
 # Windows（PowerShell）
 powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
-git clone https://github.com/i-dj/wanmory.git; cd wanmory\ml
+git clone https://github.com/yuzbit/wanmory.git; cd wanmory\ml
 uv sync --extra torch
 uv pip install --reinstall torch --index-url https://download.pytorch.org/whl/cu126   # 有 NVIDIA 显卡时
 $env:WANMORY_ML_TOKEN = [guid]::NewGuid().ToString("N") + [guid]::NewGuid().ToString("N")

@@ -4,7 +4,7 @@
 
 Wanmory is an open-source, self-hosted AI photo library. Run it with Docker on a NAS, a Raspberry Pi or any home server, and keep every photo, thumbnail and AI result on your own hardware — no cloud, no subscription.
 
-[Website](https://wanmory.com) · [Documentation](https://wanmory.com/docs/) · [Live demo](https://demo.wanmory.com) · [Releases](https://github.com/i-dj/wanmory/releases)
+[Website](https://wanmory.com) · [Documentation](https://wanmory.com/docs/) · [Live demo](https://demo.wanmory.com) · [Releases](https://github.com/yuzbit/wanmory/releases)
 
 ![Wanmory — library view with AI picks](docs/screenshot-en.jpg)
 
@@ -35,7 +35,7 @@ Press Enter to accept the defaults. The script checks your system, asks a few qu
 
 ```bash
 mkdir -p ~/wanmory && cd ~/wanmory
-curl -fsSLO https://raw.githubusercontent.com/i-dj/wanmory/main/docker/docker-compose.yml
+curl -fsSLO https://raw.githubusercontent.com/yuzbit/wanmory/main/docker/docker-compose.yml
 echo "WANMORY_DB_PASSWORD=$(openssl rand -hex 16)" > .env
 docker compose up -d
 ```
@@ -77,7 +77,7 @@ Set these in a `.env` file next to `docker-compose.yml` (all optional):
 | `WANMORY_MODELS_DIR` | `./models` | AI models (1–4 GB) |
 | `WANMORY_DB_DIR` | `pgdata` volume | Database folder; use a local disk, not a network share |
 | `WANMORY_VERSION` | `latest` | Image tag |
-| `WANMORY_REGISTRY` | `docker.io/yuzbit` | Image registry; the same images are on `ghcr.io/i-dj`, or use a Docker Hub mirror if pulls are slow |
+| `WANMORY_REGISTRY` | `docker.io/yuzbit` | Image registry; the same images are on `ghcr.io/yuzbit`, or use a Docker Hub mirror if pulls are slow |
 
 ## Import existing photos
 
@@ -119,7 +119,7 @@ On a faster computer (Apple silicon Mac, or Windows / Linux with an NVIDIA GPU),
 ```bash
 # macOS / Linux
 curl -LsSf https://astral.sh/uv/install.sh | sh
-git clone https://github.com/i-dj/wanmory.git && cd wanmory/ml
+git clone https://github.com/yuzbit/wanmory.git && cd wanmory/ml
 uv sync --extra torch                      # without a GPU, plain `uv sync` (and drop --extra torch below)
 export WANMORY_ML_TOKEN=$(openssl rand -hex 24)
 WANMORY_FACE_MODEL_PRELOAD=1 uv run --extra torch python -m wanmory_ml
@@ -128,7 +128,7 @@ WANMORY_FACE_MODEL_PRELOAD=1 uv run --extra torch python -m wanmory_ml
 ```powershell
 # Windows (PowerShell)
 powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
-git clone https://github.com/i-dj/wanmory.git; cd wanmory\ml
+git clone https://github.com/yuzbit/wanmory.git; cd wanmory\ml
 uv sync --extra torch
 uv pip install --reinstall torch --index-url https://download.pytorch.org/whl/cu126   # NVIDIA GPU
 $env:WANMORY_ML_TOKEN = [guid]::NewGuid().ToString("N") + [guid]::NewGuid().ToString("N")

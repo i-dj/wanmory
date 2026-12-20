@@ -9,7 +9,7 @@
 
 GitHub → Settings → Developer settings → Personal access tokens → **Fine-grained tokens** → Generate new token：
 
-- Repository access：**Only select repositories**，只选 `i-dj/wanmory`
+- Repository access：**Only select repositories**，只选 `yuzbit/wanmory`
 - Permissions → Repository permissions → **Issues：Read and write**（其他保持 No access）
 - 设置一个过期时间，到期前更新
 

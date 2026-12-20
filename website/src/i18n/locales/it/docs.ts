@@ -171,7 +171,7 @@ const docs: DocsDict = {
             },
             {
               code: `mkdir -p ~/wanmory && cd ~/wanmory
-curl -fsSLO https://raw.githubusercontent.com/i-dj/wanmory/main/docker/docker-compose.yml`,
+curl -fsSLO https://raw.githubusercontent.com/yuzbit/wanmory/main/docker/docker-compose.yml`,
               lang: 'bash',
             },
           ],
@@ -753,7 +753,7 @@ location /api/uploads/ {
           title: 'Scaricare il codice',
           body: [
             {
-              code: `git clone https://github.com/i-dj/wanmory.git   # mirror in Cina: https://gitee.com/i-dj/wanmory.git
+              code: `git clone https://github.com/yuzbit/wanmory.git   # mirror in Cina: https://gitee.com/i-dj/wanmory.git
 cd wanmory/ml`,
               lang: 'bash',
             },
@@ -818,7 +818,7 @@ WANMORY_FACE_MODEL_PRELOAD=1 uv run --extra torch python -m wanmory_ml`,
           title: 'Scaricare il codice',
           body: [
             {
-              code: `git clone https://github.com/i-dj/wanmory.git   # niente Git? winget install Git.Git
+              code: `git clone https://github.com/yuzbit/wanmory.git   # niente Git? winget install Git.Git
 cd wanmory\\ml`,
               lang: 'powershell',
             },
@@ -894,7 +894,7 @@ uv run --extra torch python -m wanmory_ml`,
     },
     {
       code: `curl -LsSf https://astral.sh/uv/install.sh | sh
-git clone https://github.com/i-dj/wanmory.git && cd wanmory/ml
+git clone https://github.com/yuzbit/wanmory.git && cd wanmory/ml
 uv sync --extra torch        # su Linux il PyTorch di PyPI include CUDA; senza GPU basta uv sync
 export WANMORY_ML_TOKEN=$(openssl rand -hex 24)
 WANMORY_FACE_MODEL_PRELOAD=1 uv run --extra torch python -m wanmory_ml

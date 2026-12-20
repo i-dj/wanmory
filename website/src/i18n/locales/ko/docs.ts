@@ -163,7 +163,7 @@ const docs: DocsDict = {
             },
             {
               code: `mkdir -p ~/wanmory && cd ~/wanmory
-curl -fsSLO https://raw.githubusercontent.com/i-dj/wanmory/main/docker/docker-compose.yml`,
+curl -fsSLO https://raw.githubusercontent.com/yuzbit/wanmory/main/docker/docker-compose.yml`,
               lang: 'bash',
             },
           ],
@@ -733,7 +733,7 @@ location /api/uploads/ {
           title: '코드 받기',
           body: [
             {
-              code: `git clone https://github.com/i-dj/wanmory.git   # 중국 내 미러: https://gitee.com/i-dj/wanmory.git
+              code: `git clone https://github.com/yuzbit/wanmory.git   # 중국 내 미러: https://gitee.com/i-dj/wanmory.git
 cd wanmory/ml`,
               lang: 'bash',
             },
@@ -798,7 +798,7 @@ WANMORY_FACE_MODEL_PRELOAD=1 uv run --extra torch python -m wanmory_ml`,
           title: '코드 받기',
           body: [
             {
-              code: `git clone https://github.com/i-dj/wanmory.git   # Git이 없으면 winget install Git.Git
+              code: `git clone https://github.com/yuzbit/wanmory.git   # Git이 없으면 winget install Git.Git
 cd wanmory\\ml`,
               lang: 'powershell',
             },
@@ -874,7 +874,7 @@ uv run --extra torch python -m wanmory_ml`,
     },
     {
       code: `curl -LsSf https://astral.sh/uv/install.sh | sh
-git clone https://github.com/i-dj/wanmory.git && cd wanmory/ml
+git clone https://github.com/yuzbit/wanmory.git && cd wanmory/ml
 uv sync --extra torch        # Linux의 PyPI PyTorch는 CUDA 포함; GPU가 없으면 uv sync만
 export WANMORY_ML_TOKEN=$(openssl rand -hex 24)
 WANMORY_FACE_MODEL_PRELOAD=1 uv run --extra torch python -m wanmory_ml

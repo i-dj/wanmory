@@ -26,7 +26,7 @@ main() {
 exec </dev/null
 
 COMPOSE_URLS=(
-  "https://raw.githubusercontent.com/i-dj/wanmory/main/docker/docker-compose.yml"
+  "https://raw.githubusercontent.com/yuzbit/wanmory/main/docker/docker-compose.yml"
   "https://gitee.com/i-dj/wanmory/raw/main/docker/docker-compose.yml"
 )
 
@@ -81,7 +81,7 @@ latest_version() {
   v=$(fetch_text "https://up.yuzbit.com/v1/wanmory/stable?platform=image" |
     grep -o 'version[\\"]*:[\\"]*[0-9][0-9.]*' | head -n 1 | grep -o '[0-9][0-9.]*$') || true
   [ -n "$v" ] && { printf 'v%s' "$v"; return; }
-  for url in "https://raw.githubusercontent.com/i-dj/wanmory/main/CHANGELOG.md" \
+  for url in "https://raw.githubusercontent.com/yuzbit/wanmory/main/CHANGELOG.md" \
     "https://gitee.com/i-dj/wanmory/raw/main/CHANGELOG.md"; do
     v=$(fetch_text "$url" | grep -m1 -o '^## v[0-9][0-9.]*' | sed 's/^## //') || true
     [ -n "$v" ] && { printf '%s' "$v"; return; }
@@ -493,7 +493,7 @@ fi
 
 # ---------- 3. write configuration ----------
 # ---------- image registry ----------
-# The same images are on Docker Hub (docker.io/yuzbit) and GitHub (ghcr.io/i-dj). Unless WANMORY_REGISTRY is set
+# The same images are on Docker Hub (docker.io/yuzbit) and GitHub (ghcr.io/yuzbit). Unless WANMORY_REGISTRY is set
 # (by the user or in a kept .env), use whichever answers, the faster one when both do. Docker set up with a
 # registry mirror (common in mainland China) pulls Docker Hub through the mirror, so that counts as Docker Hub working.
 registry_time() {
@@ -519,7 +519,7 @@ pick_registry() {
     WANMORY_REGISTRY=docker.io/yuzbit
     ok "Images: Docker Hub (${hub}s; GitHub ${gh:-unreachable}${gh:+s})"
   elif [ -n "$gh" ]; then
-    WANMORY_REGISTRY=ghcr.io/i-dj
+    WANMORY_REGISTRY=ghcr.io/yuzbit
     ok "Images: GitHub ghcr.io (${gh}s; Docker Hub ${hub:-unreachable}${hub:+s})"
   else
     WANMORY_REGISTRY=docker.io/yuzbit

@@ -165,7 +165,7 @@ const docs: DocsDict = {
             },
             {
               code: `mkdir -p ~/wanmory && cd ~/wanmory
-curl -fsSLO https://raw.githubusercontent.com/i-dj/wanmory/main/docker/docker-compose.yml`,
+curl -fsSLO https://raw.githubusercontent.com/yuzbit/wanmory/main/docker/docker-compose.yml`,
               lang: 'bash',
             },
           ],
@@ -700,7 +700,7 @@ location /api/uploads/ {
           title: '獲取程式碼',
           body: [
             {
-              code: `git clone https://github.com/i-dj/wanmory.git   # 國內可以用 https://gitee.com/i-dj/wanmory.git
+              code: `git clone https://github.com/yuzbit/wanmory.git   # 國內可以用 https://gitee.com/i-dj/wanmory.git
 cd wanmory/ml`,
               lang: 'bash',
             },
@@ -765,7 +765,7 @@ WANMORY_FACE_MODEL_PRELOAD=1 uv run --extra torch python -m wanmory_ml`,
           title: '獲取程式碼',
           body: [
             {
-              code: `git clone https://github.com/i-dj/wanmory.git   # 沒有 Git：winget install Git.Git
+              code: `git clone https://github.com/yuzbit/wanmory.git   # 沒有 Git：winget install Git.Git
 cd wanmory\\ml`,
               lang: 'powershell',
             },
@@ -841,7 +841,7 @@ uv run --extra torch python -m wanmory_ml`,
     },
     {
       code: `curl -LsSf https://astral.sh/uv/install.sh | sh
-git clone https://github.com/i-dj/wanmory.git && cd wanmory/ml
+git clone https://github.com/yuzbit/wanmory.git && cd wanmory/ml
 uv sync --extra torch        # Linux 上 PyPI 的 PyTorch 自帶 CUDA；沒有顯示卡可以只執行 uv sync
 export WANMORY_ML_TOKEN=$(openssl rand -hex 24)
 WANMORY_FACE_MODEL_PRELOAD=1 uv run --extra torch python -m wanmory_ml

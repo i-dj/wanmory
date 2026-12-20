@@ -12,7 +12,7 @@ func TestTranslations(t *testing.T) {
 		_, _ = w.Write([]byte(`{"v0.4.9":{"en":["Album banners","Download albums"],"ja":["横幅","ダウンロード"]}}`))
 	}))
 	defer srv.Close()
-	u := NewUpdates("i-dj/wanmory")
+	u := NewUpdates("yuzbit/wanmory")
 	u.notes = srv.URL
 	tr, err := u.translations(context.Background())
 	if err != nil {
