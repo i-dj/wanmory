@@ -66,16 +66,24 @@ while [ $# -gt 0 ]; do
 done
 
 # ---------- welcome ----------
-# The version to install: WANMORY_VERSION if set, otherwise the newest version in CHANGELOG.md (GitHub, then Gitee)
+# The version to install: WANMORY_VERSION if set, otherwise the newest live version in the release center
+# (up.yuzbit.com, where a bad release can be withdrawn), then the newest in CHANGELOG.md (GitHub, then Gitee)
+fetch_text() {
+  if command -v curl >/dev/null 2>&1; then
+    curl -fsSL --connect-timeout 5 --max-time 10 "$1" 2>/dev/null
+  else
+    wget -q -T 10 "$1" -O - 2>/dev/null
+  fi
+}
 latest_version() {
   local url v
+  # The answer is {"manifest":"{\"version\":\"0.7.1\",…}",…}: the manifest is JSON text inside JSON
+  v=$(fetch_text "https://up.yuzbit.com/v1/wanmory/stable?platform=image" |
+    grep -o 'version[\\"]*:[\\"]*[0-9][0-9.]*' | head -n 1 | grep -o '[0-9][0-9.]*$') || true
+  [ -n "$v" ] && { printf 'v%s' "$v"; return; }
   for url in "https://raw.githubusercontent.com/i-dj/wanmory/main/CHANGELOG.md" \
     "https://gitee.com/i-dj/wanmory/raw/main/CHANGELOG.md"; do
-    if command -v curl >/dev/null 2>&1; then
-      v=$(curl -fsSL --connect-timeout 5 --max-time 10 "$url" 2>/dev/null | grep -m1 -o '^## v[0-9][0-9.]*' | sed 's/^## //') || true
-    else
-      v=$(wget -q -T 10 "$url" -O - 2>/dev/null | grep -m1 -o '^## v[0-9][0-9.]*' | sed 's/^## //') || true
-    fi
+    v=$(fetch_text "$url" | grep -m1 -o '^## v[0-9][0-9.]*' | sed 's/^## //') || true
     [ -n "$v" ] && { printf '%s' "$v"; return; }
   done
 }

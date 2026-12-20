@@ -2,25 +2,25 @@ import { useState, type CSSProperties } from 'react'
 import { ArrowUpRight, ChevronRight, Wrench, Sparkles } from 'lucide-react'
 import { Analytics } from '@vercel/analytics/react'
 import { Container, Footer, GITHUB, Nav } from './components/Layout'
-import { isMinor, lineOf, releases as source, type Release } from './changelog'
+import { isMinor, lineOf, releases as all, useReleases, type Release } from './changelog'
 import { Rich, fill, useI18n, usePage } from './i18n'
 import { LOCALE_INFO } from './i18n/config'
 import type { ReleasesDict } from './i18n/locales/zh/releases'
 
 // 版本发布页：上面四个统计，中间一张发布日历（月历，每天写上发布的版本号，颜色是版本线），下面按版本线筛选的版本列表，
-// 每一行点开看完整的更新说明。数据来自 CHANGELOG.md（见 changelog.ts），所有内容都在预渲染的 HTML 里
+// 每一行点开看完整的更新说明。数据来自 CHANGELOG.md（见 changelog.ts），所有内容都在预渲染的 HTML 里；
+// 打开后再按发布中心去掉撤回的版本（useReleases）
 
 const DAY = 86400000
 const parse = (d: string) => Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10))
 const fmt = (tpl: string, d: string) => fill(tpl, { y: +d.slice(0, 4), m: +d.slice(5, 7), d: +d.slice(8, 10) })
-const releases = source
 
 // 版本线的颜色：最新的一条是强调色，往前依次是蓝、紫、灰
 const LINE_COLORS = ['#f6a77c', '#5b9cf6', '#a78bfa', '#8a8a90']
-const lines = [...new Set(releases.map((r) => lineOf(r.version)))]
+const lines = [...new Set(all.map((r) => lineOf(r.version)))]
 const colorOf = (v: string) => LINE_COLORS[Math.min(lines.indexOf(lineOf(v)), LINE_COLORS.length - 1)]
 
-function Stats() {
+function Stats({ releases }: { releases: Release[] }) {
   const t = usePage<ReleasesDict>().stats
   const latest = releases[0]
   const first = releases[releases.length - 1]
@@ -53,7 +53,7 @@ function Stats() {
 const MAX_MONTHS = 3
 const MONTH_COLS = ['', '', 'lg:grid-cols-2', 'lg:grid-cols-3'] // 几个月并排（宽屏）
 
-function ReleaseCalendar() {
+function ReleaseCalendar({ releases }: { releases: Release[] }) {
   const t = usePage<ReleasesDict>()
   const { locale } = useI18n()
   const byDay = new Map<number, Release[]>()
@@ -238,6 +238,7 @@ function ReleaseRow({ r, latest }: { r: Release; latest: boolean }) {
 
 export default function ReleasesPage() {
   const t = usePage<ReleasesDict>()
+  const releases = useReleases()
   const [filter, setFilter] = useState('all')
   const shown = filter === 'all' ? releases : releases.filter((r) => lineOf(r.version) === filter)
   return (
@@ -253,7 +254,7 @@ export default function ReleasesPage() {
               </div>
               <div className="flex flex-col items-start gap-3 md:items-end">
                 <div className="inline-flex gap-1 rounded-full border border-line bg-card p-1 text-sm" role="tablist" aria-label={t.lines}>
-                  {[['all', t.all, releases.length] as const, ...lines.map((l) => [l, l, releases.filter((r) => lineOf(r.version) === l).length] as const)].map(
+                  {[['all', t.all, releases.length] as const, ...lines.map((l) => [l, l, releases.filter((r) => lineOf(r.version) === l).length] as const).filter(([, , n]) => n > 0)].map(
                     ([key, label, n]) => (
                       <button
                         key={key}
@@ -277,8 +278,8 @@ export default function ReleasesPage() {
             </div>
 
             <div className="mt-8 space-y-6">
-              <Stats />
-              <ReleaseCalendar />
+              <Stats releases={releases} />
+              <ReleaseCalendar releases={releases} />
             </div>
 
             <h2 className="mt-12 mb-4 text-lg font-semibold text-fg">
