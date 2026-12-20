@@ -23,6 +23,7 @@ type Store struct {
 	db         *sql.DB
 	searcher   Searcher  // 按意思搜照片（CLIP），没有设置时搜索词不起作用
 	aesthetic  Aesthetic // 精选轮播排先后用的「好照片」方向（CLIP），见 highlights.go
+	mounts     []Mount   // 宿主机路径到容器路径的对应（放在 YesNAS 里时），见 sources.go 的 real
 	libraryDir string    // 照片目录，永久删除时认得出只读挂载里删不掉的原文件
 }
 
@@ -51,7 +52,7 @@ const assetColumns = `id, type, original_path, file_size, file_mtime, checksum, 
 	        'city_en', g.city_en, 'state_en', g.state_en, 'country_code', g.country_code)::text
 	 FROM geo_places g WHERE g.key = ` + geo.KeyExpr + ` AND g.city IS NOT NULL),
 	uploaded_by, (SELECT name FROM users u WHERE u.id = uploaded_by), hidden_by, favorited_at,
-	array_to_json(guessed)::text`
+	array_to_json(guessed)::text, COALESCE(blur, '')`
 
 type scanner interface {
 	Scan(dest ...any) error
@@ -68,7 +69,7 @@ func scanAsset(row scanner) (*Asset, error) {
 		&a.ThumbnailPath, &a.PreviewPath, &a.CreatedAt,
 		&c.Make, &c.Model, &c.Lens, &exposure, &fNumber, &iso, &focal, &focal35, &bias, &a.TakenAtOffset,
 		&a.Favorite, &a.Rating, &a.Hidden, &a.DeletedAt, &a.Description, &edited, &a.Beauty, &a.PlaceName, &place,
-		&a.UploadedBy, &a.UploaderName, &a.HiddenBy, &a.FavoritedAt, &guessed)
+		&a.UploadedBy, &a.UploaderName, &a.HiddenBy, &a.FavoritedAt, &guessed, &a.Blur)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -265,13 +266,14 @@ type Filter struct {
 	Sort       Order // OrderTimeline 或 OrderAdded
 	Asc        bool
 	Favorite   bool        // 只要收藏的
-	Rating     int         // 只要这个星级的（1–5），0 表示不限
+	Ratings    []int       // 只要这几个星级的（1–5），空的是不限
 	Album      *uuid.UUID  // 只要这个相册里的
 	NotAlbum   *uuid.UUID  // 不要这个相册里已经有的（给相册挑照片时，已经加过的不再列出来）
 	Person     *uuid.UUID  // 只要有这个人的
 	With       *uuid.UUID  // 而且也有这个人的（两个人的合照）
 	Near       *[4]float64 // 只要拍摄地点在这个范围里的：最南、最西、最北、最东（纬度、经度）
 	City       *CityFilter // 只要这个城市的（足迹里点开的一个城市），见 CityFilter
+	Country    string      // 只要拍在这个国家的（两个字母的国家代码，小写，例如 cn）：足迹里一个图钉跨了几个国家时按国家分开看
 	Dated      bool        // 只要文件里记录了拍摄时间的（按年龄筛时，用文件修改时间的不准）
 	Query      string      // 按意思搜（「海边日落」「生日蛋糕」），由 CLIP 找出照片
 	Camera     string      // 只要这个型号的相机（EXIF 的 Model）拍的
@@ -292,7 +294,7 @@ type Filter struct {
 }
 
 // ParseFilter 从 URL 参数读筛选条件：view=recent（最近 30 天上传的，按上传时间排）、view=hidden、view=deleted、
-// favorite=true、rating=1..5、album=<相册 ID>、person=<人物 ID>、with=<另一个人物 ID>（两个人的合照）、
+// favorite=true、rating=1..5（可以几个用逗号隔开：rating=4,5）、album=<相册 ID>、person=<人物 ID>、with=<另一个人物 ID>（两个人的合照）、
 // near=南,西,北,东（拍摄地点在这个经纬度范围里的）、city=公里;纬度,经度;…|纬度,经度;…（见 CityFilter）、dated=true（只要有拍摄时间的）、
 // q=搜索词（按意思搜）、camera=相机型号、lens=镜头、tag=分类、kind=photo|video|gif（可以几种用逗号隔开：kind=photo,video）、uploader=<家庭成员 ID>（只要他传的，几个人用逗号隔开）、
 // from / to（RFC 3339 时间，按拍摄时间筛选，含 from 不含 to）、sort=taken|added（按拍摄时间 / 上传时间排）、dir=asc（从旧到新）。
@@ -336,11 +338,15 @@ func ParseFilter(q url.Values) (Filter, error) {
 		}
 	}
 	if v := q.Get("rating"); v != "" {
-		n, err := strconv.Atoi(v)
-		if err != nil || n < 1 || n > 5 {
-			return f, errors.New("rating 应该是 1 到 5")
+		for _, s := range strings.Split(v, ",") {
+			n, err := strconv.Atoi(s)
+			if err != nil || n < 1 || n > 5 {
+				return f, errors.New("rating 应该是 1 到 5，几个用逗号隔开")
+			}
+			if !slices.Contains(f.Ratings, n) {
+				f.Ratings = append(f.Ratings, n)
+			}
 		}
-		f.Rating = n
 	}
 	if v := q.Get("uploader"); v != "" {
 		for _, s := range strings.Split(v, ",") {
@@ -385,6 +391,12 @@ func ParseFilter(q url.Values) (Filter, error) {
 			return f, err
 		}
 		f.City = c
+	}
+	if v := q.Get("country"); v != "" {
+		if len(v) != 2 || strings.Trim(v, "abcdefghijklmnopqrstuvwxyz") != "" {
+			return f, errors.New("country 应该是两个小写字母的国家代码")
+		}
+		f.Country = v
 	}
 	if v := q.Get("album"); v != "" {
 		id, err := uuid.Parse(v)
@@ -453,7 +465,7 @@ func (f Filter) sortExpr() string {
 func (f Filter) where(args *[]any) string {
 	sql := ` WHERE ` + scopeConditions[f.Scope]
 	// 自己的私有相册、人物页、足迹（城市、地图范围）里，自己隐藏了的照片照样显示（别人看不到，见 faces.visibleTo）
-	if f.Scope == ScopeNormal && (f.ownPrivate || f.Person != nil || f.City != nil || f.Near != nil) && f.User != uuid.Nil {
+	if f.Scope == ScopeNormal && (f.ownPrivate || f.Person != nil || f.City != nil || f.Near != nil || f.Country != "") && f.User != uuid.Nil {
 		*args = append(*args, f.User)
 		sql = fmt.Sprintf(` WHERE deleted_at IS NULL AND (NOT hidden OR hidden_by = $%d)`, len(*args))
 	}
@@ -518,9 +530,9 @@ func (f Filter) where(args *[]any) string {
 		}
 		sql += ` AND (` + strings.Join(conds, ` OR `) + `)`
 	}
-	if f.Rating > 0 {
-		*args = append(*args, f.Rating)
-		sql += fmt.Sprintf(` AND rating = $%d`, len(*args))
+	if len(f.Ratings) > 0 {
+		*args = append(*args, f.Ratings)
+		sql += fmt.Sprintf(` AND rating = ANY($%d)`, len(*args))
 	}
 	if f.smart != nil {
 		sql += ` AND ` + f.smart.SQL(args)
@@ -551,6 +563,10 @@ func (f Filter) where(args *[]any) string {
 	}
 	if f.City != nil {
 		sql += ` AND ` + f.City.sql(args)
+	}
+	if f.Country != "" {
+		*args = append(*args, f.Country)
+		sql += fmt.Sprintf(` AND EXISTS (SELECT 1 FROM geo_places g WHERE g.key = %s AND g.country_code = $%d)`, geo.KeyExpr, len(*args))
 	}
 	if f.From != nil {
 		*args = append(*args, *f.From)
@@ -871,10 +887,10 @@ func (s *Store) SetUploader(ctx context.Context, id, user uuid.UUID, dup bool) e
 	return err
 }
 
-func (s *Store) SetDerivatives(ctx context.Context, id uuid.UUID, thumbnail, preview string) error {
+func (s *Store) SetDerivatives(ctx context.Context, id uuid.UUID, thumbnail, preview, blur string) error {
 	_, err := s.db.ExecContext(ctx, `
-		UPDATE assets SET thumbnail_path = $2, preview_path = $3, updated_at = now()
-		WHERE id = $1`, id, thumbnail, preview)
+		UPDATE assets SET thumbnail_path = $2, preview_path = $3, blur = $4, updated_at = now()
+		WHERE id = $1`, id, thumbnail, preview, blur)
 	return err
 }
 

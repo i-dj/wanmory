@@ -1,4 +1,4 @@
-import type { Asset } from './api'
+import { type Asset, localGeo } from './api'
 import { fmtDay, fmtMonth, fmtMonthDay, fmtWeekday, t as tr } from '@/i18n'
 
 // Section 是网格里的一组照片，例如「最近添加」里同一天上传的。只有一组时可以不写标题。
@@ -42,6 +42,26 @@ export function groupByMonth(assets: Asset[], by: 'taken' | 'added' | 'favorited
     if (last?.key === key) last.assets.push(asset)
     else sections.push({ key, title: fmtMonth(t), assets: [asset] })
   }
+  return sections
+}
+
+// groupByPlace 把照片按城市分组（足迹里点开的地方用），标题是城市名（「香港」「广州市」，服务器存的区已经归到了市）。
+// 列表是新到旧排好的，所以最近去过的城市在前，城市里还是按时间排。用户改位置时选的地名优先，还没查到地名的放最后
+export function groupByPlace(assets: Asset[]): Section[] {
+  const byName = new Map<string, Section>()
+  const other: Asset[] = []
+  for (const asset of assets) {
+    const name = asset.place_name || (asset.geo?.city ? localGeo(asset.geo).city : null)
+    if (!name) {
+      other.push(asset)
+      continue
+    }
+    let section = byName.get(name)
+    if (!section) byName.set(name, (section = { key: `place:${name}`, title: name, assets: [] }))
+    section.assets.push(asset)
+  }
+  const sections = [...byName.values()]
+  if (other.length) sections.push({ key: 'place:?', title: tr('其他地方'), assets: other })
   return sections
 }
 

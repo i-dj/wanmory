@@ -67,6 +67,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
   useEffect(() => {
     void load()
     const expired = () => {
+      if (EMBEDDED) return void load() // YesNAS 换了人、重新登录了：用现在的人再单点登录一次
       setCurrentUserId(null)
       setState((s) => (s ? { ...s, user: null } : s))
     }

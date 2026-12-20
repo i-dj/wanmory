@@ -47,6 +47,7 @@ class BackupState {
     this.enabled = false,
     this.videos = true,
     this.wifiOnly = true,
+    this.deviceName = '',
     this.phase = BackupPhase.off,
     this.total = 0,
     this.synced = 0,
@@ -68,6 +69,10 @@ class BackupState {
   /// Also upload videos.
   final bool videos;
   final bool wifiOnly;
+
+  /// What the user calls this phone's backup ("Mom's iPhone backup"): the server saves the photos in a folder
+  /// and an album with this name. Empty: the server's own default place.
+  final String deviceName;
   final BackupPhase phase;
 
   /// Photos (and videos) on the phone that sync covers.
@@ -111,6 +116,7 @@ class BackupState {
     bool? enabled,
     bool? videos,
     bool? wifiOnly,
+    String? deviceName,
     BackupPhase? phase,
     int? total,
     int? synced,
@@ -132,6 +138,7 @@ class BackupState {
     enabled: enabled ?? this.enabled,
     videos: videos ?? this.videos,
     wifiOnly: wifiOnly ?? this.wifiOnly,
+    deviceName: deviceName ?? this.deviceName,
     phase: phase ?? this.phase,
     total: total ?? this.total,
     synced: synced ?? this.synced,
@@ -215,6 +222,7 @@ class BackupNotifier extends Notifier<BackupState> {
   static const _kLeft = 'backup.left';
   static const _kNotified = 'backup.notified';
   static const _kWifiOnly = 'backup.wifi_only';
+  static const _kDeviceName = 'backup.device_name';
 
   /// Per server and account: the big files being sent in pieces.
   static const _kChunked = 'backup.chunked';
@@ -523,7 +531,11 @@ class BackupNotifier extends Notifier<BackupState> {
     final p = await _p;
     // Older builds kept one switch for the whole app; it must not carry over to other accounts.
     await p.remove(_kEnabled);
-    state = state.copyWith(videos: p.getBool(_kVideos) ?? true, wifiOnly: p.getBool(_kWifiOnly) ?? true);
+    state = state.copyWith(
+      videos: p.getBool(_kVideos) ?? true,
+      wifiOnly: p.getBool(_kWifiOnly) ?? true,
+      deviceName: p.getString(_kDeviceName) ?? '',
+    );
     final d = FileDownloader();
     await d.configure(globalConfig: [(Config.resourceTimeout, const Duration(days: 7))]);
     if (Platform.isAndroid) {
@@ -644,6 +656,13 @@ class BackupNotifier extends Notifier<BackupState> {
     state = state.copyWith(videos: on);
     _assetsStale = true;
     await restart();
+  }
+
+  /// The backup name the user gave this phone (shown in Settings). It only applies to what is uploaded from now on.
+  Future<void> setDeviceName(String name) async {
+    name = name.trim();
+    await (await _p).setString(_kDeviceName, name);
+    state = state.copyWith(deviceName: name);
   }
 
   Future<void> setWifiOnly(bool on) async {
@@ -1010,6 +1029,7 @@ class BackupNotifier extends Notifier<BackupState> {
         metadata: tusMetadata({
           'filename': info.name,
           'lastModified': '${asset.createDateTime.millisecondsSinceEpoch}',
+          if (state.deviceName.isNotEmpty) 'device': state.deviceName,
         }),
       );
       await _deleteFile(p.copy);
@@ -1145,6 +1165,7 @@ class BackupNotifier extends Notifier<BackupState> {
           fileName: p.fileName,
           taken: asset.createDateTime,
           wifiOnly: state.wifiOnly,
+          device: state.deviceName,
         );
         queuedBytes += info.bytes;
         _eta.size(bytes: info.bytes, video: info.video);
@@ -1410,7 +1431,11 @@ class BackupNotifier extends Notifier<BackupState> {
       if (c.location == null) {
         c.location = await api.createUpload(
           length: c.bytes,
-          metadata: tusMetadata({'filename': c.name, 'lastModified': '${c.takenMs}'}),
+          metadata: tusMetadata({
+            'filename': c.name,
+            'lastModified': '${c.takenMs}',
+            if (state.deviceName.isNotEmpty) 'device': state.deviceName,
+          }),
         );
         c.offset = 0;
         await _saveChunked();

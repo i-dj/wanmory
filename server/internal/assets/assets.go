@@ -5,6 +5,9 @@ import (
 	"context"
 	"database/sql"
 	"net/http"
+	"sync"
+
+	"github.com/google/uuid"
 
 	"github.com/wanmory/wanmory/server/internal/exiftool"
 	"github.com/wanmory/wanmory/server/internal/jobs"
@@ -28,7 +31,15 @@ type Service struct {
 	sourceGuard SourceGuard                               // 谁能把哪个位置当作照片来源（见 sources.go）
 	hostCheck   HostChecker                               // 放在 YesNAS 里时向它问权限（见 hostcheck.go）
 	hostMounts  []Mount                                   // 宿主机路径到容器路径的对应
+	homeMu      sync.Mutex                                // 登记「照片」文件夹时用：几个文件一起传时不要重复登记
+	homeFinder  HomeFinder                                // 问 YesNAS 成员的「照片」文件夹在哪（见 devices.go）
+	deviceMu    sync.Mutex                                // 手机备份相册「没有就建」不能同时建两个
 	sourceKick  chan struct{}                             // 让 RunSources 马上扫一次
+	scanMu      sync.Mutex                                // 扫描一个来源时拿着：开始移动要等它
+	moveKick    chan struct{}                             // 让 RunMoves 马上看一次
+	moveMu      sync.Mutex                                // 管下面两个
+	moving      map[uuid.UUID]context.CancelFunc          // 正在搬的来源 → 让它停下
+	holdScan    map[uuid.UUID]bool                        // 马上要搬的来源，扫描要停下
 }
 
 // NewExifPool 创建读元数据用的 exiftool 进程池，参数和 readExif 的要求一致。
@@ -40,7 +51,8 @@ func NewExifPool(size int) *exiftool.Pool {
 // （照片目录见 library.go 的 SetLibraryDir）
 func NewService(db *sql.DB, exif *exiftool.Pool, uploadDir func(ctx context.Context) (string, error), thumbsDir string) *Service {
 	return &Service{db: db, store: NewStore(db), exif: exif, uploadDir: uploadDir, thumbsDir: thumbsDir,
-		hiddenKick: make(chan struct{}, 1), sourceKick: make(chan struct{}, 1)}
+		hiddenKick: make(chan struct{}, 1), sourceKick: make(chan struct{}, 1),
+		moveKick: make(chan struct{}, 1), moving: map[uuid.UUID]context.CancelFunc{}, holdScan: map[uuid.UUID]bool{}}
 }
 
 func (s *Service) Routes(mux *http.ServeMux) {
@@ -72,6 +84,8 @@ func (s *Service) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("PATCH /api/sources/{id}", s.updateSource)
 	mux.HandleFunc("DELETE /api/sources/{id}", s.deleteSource)
 	mux.HandleFunc("POST /api/sources/{id}/scan", s.scanNow)
+	mux.HandleFunc("POST /api/sources/{id}/move", s.moveSource)
+	mux.HandleFunc("DELETE /api/sources/{id}/move", s.stopMove)
 	mux.HandleFunc("GET /api/albums", s.listAlbums)
 	mux.HandleFunc("POST /api/albums", s.createAlbum)
 	mux.HandleFunc("POST /api/albums/preview", s.previewSmart)

@@ -1,8 +1,13 @@
 package assets
 
 import (
+	"context"
+	"encoding/base64"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -43,6 +48,31 @@ func TestCleanStaleUploads(t *testing.T) {
 		_, err := os.Stat(filepath.Join(dir, name))
 		if exists := err == nil; exists != want {
 			t.Errorf("%s 存在 = %v，应该是 %v", name, exists, want)
+		}
+	}
+}
+
+// 内嵌在 YesNAS 里时，上传地址要带上 /apps/photos，不然浏览器把数据发给 YesNAS 自己
+func TestUploadLocationKeepsPrefix(t *testing.T) {
+	h, err := (&Service{uploadDir: func(context.Context) (string, error) { return t.TempDir(), nil }}).UploadHandler(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for prefix, want := range map[string]string{
+		"":             "http://nas.local:8088/api/uploads/",
+		"/apps/photos": "http://nas.local:8088/apps/photos/api/uploads/",
+	} {
+		r := httptest.NewRequest(http.MethodPost, UploadsPath, nil)
+		r.Header.Set("Tus-Resumable", "1.0.0")
+		r.Header.Set("Upload-Length", "5")
+		r.Header.Set("Upload-Metadata", "filename "+base64.StdEncoding.EncodeToString([]byte("a.jpg")))
+		r.Header.Set("X-Forwarded-Host", "nas.local:8088")
+		r.Header.Set("X-Forwarded-Prefix", prefix)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		at := w.Header().Get("Location")
+		if w.Code != http.StatusCreated || !strings.HasPrefix(at, want) {
+			t.Errorf("prefix %q: %d %q, want %s…\n%s", prefix, w.Code, at, want, w.Body)
 		}
 	}
 }

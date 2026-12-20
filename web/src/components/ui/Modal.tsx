@@ -2,6 +2,7 @@ import type { LucideIcon } from 'lucide-react'
 import { type ReactNode, useEffect, useId } from 'react'
 import { createPortal } from 'react-dom'
 import DialogClose from '@/components/ui/DialogClose'
+import { TOOLBAR_BUTTON } from '@/lib/base'
 import { cx } from '@/lib/cx'
 import { lockScroll } from '@/lib/scrollLock'
 
@@ -115,13 +116,14 @@ export { inputClass as dialogInputClass } from '@/components/ui/Field'
 //   primary：实心（深色主题白底黑字，浅色主题黑底白字），例如「保存」；不能点时是灰底灰字（不是半透明的白块）；
 //   danger：淡红底红字，例如「删除」；
 //   普通：很淡的底、细边框，例如「测试连接」「取消」。两个按钮挨着时一主一次：主要的 primary，另一个用普通的。
-// small 时矮一点（表格里每行的操作）
+// small 时矮一点（表格里每行的操作）；toolbar 是放在页面顶栏上的，内嵌进 YesNAS 时小一些
 export function Button({
   children,
   onClick,
   primary,
   danger,
   small,
+  toolbar,
   disabled,
   type = 'button',
   label,
@@ -132,6 +134,7 @@ export function Button({
   primary?: boolean
   danger?: boolean
   small?: boolean
+  toolbar?: boolean
   disabled?: boolean
   type?: 'button' | 'submit'
   label?: string // 读屏用的名字（按钮上的字不够清楚时）
@@ -147,6 +150,7 @@ export function Button({
       className={cx(
         'inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg font-medium whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-40',
         small ? 'h-8 px-3 text-caption' : 'h-9 px-3.5 text-body',
+        toolbar && TOOLBAR_BUTTON,
         primary
           ? 'border border-transparent bg-fg text-page hover:bg-fg/85 disabled:border-line disabled:bg-fg/[0.06] disabled:text-muted disabled:opacity-100'
           : danger

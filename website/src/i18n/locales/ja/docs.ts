@@ -274,8 +274,8 @@ docker compose ps        # 4 つのサービスがすべて running / healthy �
         ],
         [
           '`WANMORY_REGISTRY`',
-          'ghcr.io/i-dj',
-          'イメージのレジストリ。ghcr.io が遅い・つながらないときは利用できるミラーに変更。',
+          'docker.io/yuzbit',
+          'イメージのレジストリ。Docker Hub が遅い・つながらないときは利用できるミラーに変更。',
         ],
         [
           '`WANMORY_VERSION`',
@@ -496,7 +496,7 @@ services:
   # ── アプリのバックエンド：Web アプリを内蔵した Go バイナリ ───────
   # API、アップロード（tus）、ジョブスケジューリング、サムネイル、権限を担当。起動時に DB マイグレーションを自動実行
   server:
-    image: \${WANMORY_REGISTRY:-ghcr.io/i-dj}/wanmory-server:\${WANMORY_VERSION:-latest}
+    image: \${WANMORY_REGISTRY:-docker.io/yuzbit}/wanmory-server:\${WANMORY_VERSION:-latest}
     environment:
       DATABASE_URL: postgres://wanmory:\${WANMORY_DB_PASSWORD:-wanmory}@postgres:5432/wanmory
       WANMORY_ML_URL: http://ml:3003         # 内蔵 AI サービスのアドレス。リモート AI サービスは Web の「AI 設定」で指定
@@ -519,7 +519,7 @@ services:
   # ── LAN ドメインの告知（mDNS）────────────────────────────────────
   # server と同じイメージで mdns サブコマンドだけを実行し、wanmory.local を告知（Web で変更可）
   mdns:
-    image: \${WANMORY_REGISTRY:-ghcr.io/i-dj}/wanmory-server:\${WANMORY_VERSION:-latest}
+    image: \${WANMORY_REGISTRY:-docker.io/yuzbit}/wanmory-server:\${WANMORY_VERSION:-latest}
     command: ["mdns"]
     network_mode: host                       # LAN のマルチキャストを送受信するにはホストネットワークが必須
     environment:
@@ -532,7 +532,7 @@ services:
   # ── 内蔵 AI サービス：FastAPI + ONNX Runtime、CPU のみ ──────────
   # ステートレス。server から送られたプレビューを受け取り、顔・ベクトル・文字を返す。ポートは公開しない
   ml:
-    image: \${WANMORY_REGISTRY:-ghcr.io/i-dj}/wanmory-ml:\${WANMORY_VERSION:-latest}
+    image: \${WANMORY_REGISTRY:-docker.io/yuzbit}/wanmory-ml:\${WANMORY_VERSION:-latest}
     volumes:
       - \${WANMORY_MODELS_DIR:-./models}:/models  # モデルファイルを永続化し、コンテナを作り直しても再ダウンロード不要
     environment:
@@ -569,8 +569,8 @@ volumes:
         ],
         [
           '`WANMORY_REGISTRY`',
-          'ghcr.io/i-dj',
-          'イメージのレジストリ。ghcr.io にアクセスできない場合は利用可能なレジストリに置き換えます。',
+          'docker.io/yuzbit',
+          'イメージのレジストリ。Docker Hub にアクセスできない場合は利用可能なレジストリに置き換えます。',
         ],
         [
           '`WANMORY_DATA_DIR`',

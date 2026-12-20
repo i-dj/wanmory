@@ -77,5 +77,8 @@
   "暂停": "Pausar",
   "同步暂停": "Sincronización en pausa",
   "{n} 项已在万象": "{n} elementos en Wanmory",
-  "已同步 {done} / {total}": "Sincronizados {done} / {total}"
+  "已同步 {done} / {total}": "Sincronizados {done} / {total}",
+  "备份名称": "Nombre de la copia",
+  "照片会存到服务器上这个名字的文件夹和相册里；几部手机各起一个名字，就分开放": "Las fotos se guardan en el servidor en una carpeta y un álbum con este nombre. Pon un nombre distinto a cada teléfono para mantenerlas separadas",
+  "例如：我的手机备份": "Por ejemplo: Copia de mi teléfono"
 }

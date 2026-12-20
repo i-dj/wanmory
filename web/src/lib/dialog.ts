@@ -1,4 +1,5 @@
 import { t } from '@/i18n'
+import { askHost, hasHostTasks, tellHost } from './base'
 // 代替浏览器自带的 alert()、confirm()（那个是系统样式，和页面不搭）。不在组件里也能调用；AlertHost 挂在最外层，负责显示。
 // 确认框（askConfirm）居中弹出，一次一个，后来的排在后面；提示（showAlert、showError）在左下角
 
@@ -72,8 +73,10 @@ export function removeNotice(id: number) {
   emitNotices()
 }
 
-// showAlert 在左下角显示一句提示；同一句话还在显示时不重复加
+// showAlert 在左下角显示一句提示；同一句话还在显示时不重复加。内嵌进 YesNAS 时由它来显示，和它自己的提示一个样子
 export function showAlert(title: string, detail?: string, tone: AlertTone = 'info') {
+  if (hasHostTasks())
+    return tellHost({ type: 'app:toast', title, desc: detail, tone: tone === 'danger' ? 'bad' : tone })
   if (notices.some((n) => !n.leaving && n.title === title && n.detail === detail)) return
   notices = [...notices.slice(-2), { id: nextNotice++, tone, title, detail }] // 最多同时三条
   emitNotices()
@@ -86,7 +89,8 @@ export function showError(title: string, err: unknown) {
   showAlert(reason || title, undefined, 'warn')
 }
 
-// askConfirm 问一句要不要做，确定返回 true。danger 时确定按钮是红的（删除、取消上传这种）
+// askConfirm 问一句要不要做，确定返回 true。danger 时确定按钮是红的（删除、取消上传这种）。
+// 内嵌进 YesNAS 时由它来问，和它自己的确认框一个样子；here 时还是在自己页面上问（确定后要接着做只有在这里点过才能做的事，例如系统分享）
 export function askConfirm(
   title: string,
   {
@@ -94,8 +98,17 @@ export function askConfirm(
     confirmLabel = t('确定'),
     cancelLabel = t('取消'),
     danger,
-  }: { message?: string; confirmLabel?: string; cancelLabel?: string; danger?: boolean } = {},
+    here,
+  }: { message?: string; confirmLabel?: string; cancelLabel?: string; danger?: boolean; here?: boolean } = {},
 ) {
+  if (hasHostTasks() && !here)
+    return askHost({
+      title,
+      desc: message,
+      confirmText: confirmLabel,
+      cancelText: cancelLabel,
+      danger: !!danger,
+    }).then((a) => a !== null)
   return push({ tone: danger ? 'danger' : 'warn', title, message, confirmLabel, cancelLabel })
 }
 

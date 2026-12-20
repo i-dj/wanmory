@@ -274,8 +274,8 @@ docker compose ps        # 서비스 4개가 모두 running / healthy인지 확�
         ],
         [
           '`WANMORY_REGISTRY`',
-          'ghcr.io/i-dj',
-          '이미지 레지스트리. ghcr.io가 느리거나 막혀 있으면 접속되는 미러로 바꿉니다.',
+          'docker.io/yuzbit',
+          '이미지 레지스트리. Docker Hub가 느리거나 막혀 있으면 접속되는 미러로 바꿉니다.',
         ],
         ['`WANMORY_VERSION`', 'latest(최신 버전)', '설치할 버전(예: `0.4.1`). 시작 화면에 설치할 버전이 표시됩니다.'],
       ],
@@ -492,7 +492,7 @@ services:
   # ── 앱 백엔드: 웹 앱을 내장한 Go 프로그램 ───────────────────────
   # API, 업로드(tus), 작업 스케줄링, 썸네일, 권한 담당. 시작할 때 DB 마이그레이션 자동 실행
   server:
-    image: \${WANMORY_REGISTRY:-ghcr.io/i-dj}/wanmory-server:\${WANMORY_VERSION:-latest}
+    image: \${WANMORY_REGISTRY:-docker.io/yuzbit}/wanmory-server:\${WANMORY_VERSION:-latest}
     environment:
       DATABASE_URL: postgres://wanmory:\${WANMORY_DB_PASSWORD:-wanmory}@postgres:5432/wanmory
       WANMORY_ML_URL: http://ml:3003         # 내장 AI 서비스 주소. 원격 AI 서비스는 웹의 「AI 설정」에서 지정
@@ -515,7 +515,7 @@ services:
   # ── LAN 도메인 알림(mDNS) ────────────────────────────────────────
   # server와 같은 이미지로 mdns 하위 명령만 실행해 wanmory.local을 알림(웹에서 변경 가능)
   mdns:
-    image: \${WANMORY_REGISTRY:-ghcr.io/i-dj}/wanmory-server:\${WANMORY_VERSION:-latest}
+    image: \${WANMORY_REGISTRY:-docker.io/yuzbit}/wanmory-server:\${WANMORY_VERSION:-latest}
     command: ["mdns"]
     network_mode: host                       # LAN 멀티캐스트를 주고받으려면 반드시 호스트 네트워크 사용
     environment:
@@ -528,7 +528,7 @@ services:
   # ── 내장 AI 서비스: FastAPI + ONNX Runtime, CPU만 사용 ──────────
   # 무상태. server가 보낸 미리 보기를 받아 얼굴, 벡터, 문자를 돌려줌. 포트는 공개하지 않음
   ml:
-    image: \${WANMORY_REGISTRY:-ghcr.io/i-dj}/wanmory-ml:\${WANMORY_VERSION:-latest}
+    image: \${WANMORY_REGISTRY:-docker.io/yuzbit}/wanmory-ml:\${WANMORY_VERSION:-latest}
     volumes:
       - \${WANMORY_MODELS_DIR:-./models}:/models  # 모델 파일을 영구 보관해 컨테이너를 다시 만들어도 다시 받을 필요 없음
     environment:
@@ -561,8 +561,8 @@ volumes:
         ['`WANMORY_VERSION`', 'latest', '이미지 태그. 특정 버전으로 고정하면 업그레이드 시점을 조절할 수 있습니다.'],
         [
           '`WANMORY_REGISTRY`',
-          'ghcr.io/i-dj',
-          '이미지 레지스트리 주소. ghcr.io에 접근할 수 없으면 사용 가능한 레지스트리로 바꿉니다.',
+          'docker.io/yuzbit',
+          '이미지 레지스트리 주소. Docker Hub에 접근할 수 없으면 사용 가능한 레지스트리로 바꿉니다.',
         ],
         [
           '`WANMORY_DATA_DIR`',

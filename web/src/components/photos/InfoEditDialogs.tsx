@@ -1,8 +1,12 @@
 import { ArrowUpRight, LoaderCircle, MapPin } from 'lucide-react'
 import { lazy, Suspense, type ReactNode, useEffect, useState } from 'react'
 import DialogButton from '@/components/ui/DialogButton'
+import { menuItemClass, menuPad } from '@/components/ui/Popover'
+import Select from '@/components/ui/Select'
 import TextField from '@/components/ui/TextField'
 import { type Asset, type AssetDetails, type InfoPatch, thumbnailUrl } from '@/lib/api'
+import { EMBEDDED } from '@/lib/base'
+import { cx } from '@/lib/cx'
 import { formatCoords } from '@/lib/format'
 import { osmLink, parseCoords, type Place, searchPlaces, usePlaceName } from '@/lib/geo'
 import Modal, { DialogActions } from '@/components/ui/Modal'
@@ -87,13 +91,23 @@ export function AdjustDateDialog({
         <label htmlFor="adjust-offset" className="text-right text-body">
           {t('时区')}
         </label>
-        <select id="adjust-offset" value={offset} onChange={(e) => setOffset(e.target.value)} className={fieldClass}>
-          {offsetChoices(offset).map((o) => (
-            <option key={o} value={o}>
-              {offsetLabel(o)}
-            </option>
-          ))}
-        </select>
+        {EMBEDDED ? (
+          <Select
+            label={t('时区')}
+            value={offset}
+            onChange={setOffset}
+            options={offsetChoices(offset).map((o) => [o, offsetLabel(o)])}
+            className="w-full tabular-nums [&>button]:h-10 [&>button]:border [&>button]:border-line [&>button]:bg-transparent"
+          />
+        ) : (
+          <select id="adjust-offset" value={offset} onChange={(e) => setOffset(e.target.value)} className={fieldClass}>
+            {offsetChoices(offset).map((o) => (
+              <option key={o} value={o}>
+                {offsetLabel(o)}
+              </option>
+            ))}
+          </select>
+        )}
       </div>
       {batch && (
         <p className="mt-3 text-caption text-muted">
@@ -190,7 +204,7 @@ export function EditLocationDialog({
           />
         )}
         {searching && query.trim() !== '' && (typed || search.results.length > 0) && (
-          <div role="listbox" className="glass-menu absolute inset-x-0 top-full z-10 mt-1 rounded-panel p-1">
+          <div role="listbox" className={cx('glass-menu absolute inset-x-0 top-full z-10 mt-1 rounded-panel', menuPad)}>
             {(typed
               ? [{ name: t('坐标 {v0}', { v0: formatCoords(typed.latitude, typed.longitude) }), detail: '', ...typed }]
               : search.results
@@ -201,7 +215,11 @@ export function EditLocationDialog({
                 role="option"
                 aria-selected={false}
                 onClick={() => choose(p)}
-                className="flex w-full items-start gap-2.5 rounded-item px-2.5 py-1.5 text-left hover:bg-fg/7"
+                className={
+                  EMBEDDED
+                    ? cx(menuItemClass, 'items-start!')
+                    : 'flex w-full items-start gap-2.5 rounded-item px-2.5 py-1.5 text-left hover:bg-fg/7'
+                }
               >
                 <MapPin className="mt-0.5 size-4 shrink-0 text-accent" strokeWidth={1.8} />
                 <span className="min-w-0">

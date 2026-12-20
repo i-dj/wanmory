@@ -66,8 +66,9 @@ type Asset struct {
 	Guessed       []string   `json:"guessed"`
 	DeletedAt     *time.Time `json:"deleted_at"` // 删除的时间，在「最近删除」里可以恢复；没删除时为空
 	HasThumbnail  bool       `json:"has_thumbnail"`
+	Blur          string     `json:"blur,omitempty"`    // 20 像素的小图（WebP，base64），缩略图下载好之前先模糊地铺着，见 blur.go
 	Beauty        *float32   `json:"beauty"`            // 好不好看（0–1，CLIP 算的，见 clip 包的 tags.go），还没算过是 null
-	Subject       *Box       `json:"subject,omitempty"` // 照片里的人脸都在哪个框里，只有精选轮播（Highlights）会填，网页按它裁图
+	Subject       *Box       `json:"subject,omitempty"` // 照片里的人脸都在哪个框里，只有精选轮播（Highlights）和带 subjects=1 的列表会填，网页按它裁图
 	Camera        *Camera    `json:"camera"`            // 没有任何拍摄参数时为空
 	OriginalPath  string     `json:"-"`
 	Checksum      []byte     `json:"-"`

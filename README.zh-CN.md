@@ -79,7 +79,7 @@ curl -fsSL https://wanmory.com/uninstall.sh | bash
 | `WANMORY_MODELS_DIR` | `./models` | AI 模型（1–4 GB） |
 | `WANMORY_DB_DIR` | Docker 数据卷 `pgdata` | 数据库目录，请放在本地磁盘，不要放在网络共享上 |
 | `WANMORY_VERSION` | `latest` | 镜像版本 |
-| `WANMORY_REGISTRY` | `ghcr.io/i-dj` | 镜像仓库，拉不动时换成镜像源 |
+| `WANMORY_REGISTRY` | `docker.io/yuzbit` | 镜像仓库；同样的镜像也在 `ghcr.io/i-dj`，拉不动时也可以换成 Docker Hub 的镜像源 |
 
 ## 导入已有的照片
 

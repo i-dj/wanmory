@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -31,7 +33,7 @@ type Endpoint struct {
 
 // Admin 是网页设置里「AI 服务」那一块的接口：换地址、选 GPU 还是 CPU、下载模型。
 // 这些都转给 AI 服务（见 ml/wanmory_ml/app.py 的 /config、/models），后端只记地址
-// SettingTier 是设置里选的档位（quality / balanced / lite），决定人脸和语义搜索用哪个模型（见 Tiers）。
+// SettingTier 是设置里选的档位（quality / balanced / lite / multilingual），决定人脸和语义搜索用哪个模型（见 Tiers）。
 // 没选过时用启动时的 WANMORY_FACE_MODEL、WANMORY_CLIP_MODEL
 const SettingTier = "ai.tier"
 
@@ -45,11 +47,13 @@ type Tier struct {
 	Clip string `json:"clip"`
 }
 
-// Tiers：高精度适合 Apple 芯片 Mac、NVIDIA 显卡；均衡适合 Intel i5 级别的 NAS；轻量适合 N100、树莓派 5
+// Tiers：高精度适合 Apple 芯片 Mac、NVIDIA 显卡；均衡适合 Intel i5 级别的 NAS；轻量适合 N100、树莓派 5；
+// 这三档只认中文，多语言那档哪种语言描述都能搜（2.5 GB，内存 8 GB 以上），自动时不会选它
 var Tiers = map[string]Tier{
-	"quality":  {Face: "antelopev2", Clip: "chinese-clip-vit-h-14"},
-	"balanced": {Face: "antelopev2", Clip: "chinese-clip-vit-l-14"},
-	"lite":     {Face: "buffalo_l", Clip: "chinese-clip-vit-b-16"},
+	"quality":      {Face: "antelopev2", Clip: "chinese-clip-vit-h-14"},
+	"balanced":     {Face: "antelopev2", Clip: "chinese-clip-vit-l-14"},
+	"lite":         {Face: "buffalo_l", Clip: "chinese-clip-vit-b-16"},
+	"multilingual": {Face: "antelopev2", Clip: "clipstral-1b"},
 }
 
 // Switcher 换模型：人脸、语义搜索的服务换成新模型，给要重新处理的照片排上任务
@@ -71,7 +75,8 @@ type Admin struct {
 	resolved   atomic.Bool  // 用哪档已经定了：手动选的一开始就定了，自动的要等问到 AI 服务器的硬件
 	switchMu   sync.Mutex   // 换档一次只换一个
 	parallel   atomic.Int32 // AI 服务同时算几张照片（它按显卡、核数、内存自动定，设置里能改），没问到时是 1
-	missing    atomic.Bool  // 这一档的模型 AI 服务上还没下载（问不到时当作有，连不上另有处理）
+	noFace     atomic.Bool  // 这一档的人脸模型 AI 服务上还没下载（问不到时当作有，连不上另有处理）
+	noClip     atomic.Bool  // 语义搜索模型，同上
 	autoSaved  string       // 已经记进 settingAutoTier 的那档，一样就不再写
 }
 
@@ -129,19 +134,20 @@ func (a *Admin) noteModels(raw json.RawMessage) {
 		return
 	}
 	t := a.models()
-	missing := false
+	noFace, noClip := false, false
 	for _, c := range m.Catalog {
-		if (c.ID == t.Face || c.ID == t.Clip) && !c.Downloaded {
-			missing = true
-		}
+		noFace = noFace || c.ID == t.Face && !c.Downloaded
+		noClip = noClip || c.ID == t.Clip && !c.Downloaded
 	}
-	a.missing.Store(missing)
+	a.noFace.Store(noFace)
+	a.noClip.Store(noClip)
 }
 
 // ModelsMissing：这一档要用的模型还没下载（内置的 AI 服务不自动下载，要在设置里点）。
+// 关掉了的那一项（facesOff 人脸、lookOff 图片内容）不用它的模型，不算缺。
 // 这时 AI 任务全部停着，不然只有文字识别在跑，任务图标上的进度看起来像在识别
-func (a *Admin) ModelsMissing() bool {
-	return a.missing.Load()
+func (a *Admin) ModelsMissing(facesOff, lookOff bool) bool {
+	return !facesOff && a.noFace.Load() || !lookOff && a.noClip.Load()
 }
 
 // noteConfig 从 AI 服务的 /config 里记下同时算几张（parallel 是设置的，0 是自动，用 parallel_auto）
@@ -244,7 +250,7 @@ func (a *Admin) apply(ep Endpoint) {
 //	PUT  /api/ai/device                 {"device": "auto" | "gpu" | "cpu"}（管理员）
 //	PUT  /api/ai/threads                {"threads": 2} 用 CPU 算时每个模型几个线程，0 是自动（核数减一）（管理员）
 //	PUT  /api/ai/parallel               {"parallel": 2} 同时算几张照片，0 是自动（管理员）
-//	PUT  /api/ai/tier                   {"tier": "auto" | "quality" | "balanced" | "lite"} 换档位，所有照片按新模型重新处理（管理员）；
+//	PUT  /api/ai/tier                   {"tier": "auto" | "quality" | "balanced" | "lite" | "multilingual"} 换档位，所有照片按新模型重新处理（管理员）；
 //	                                    auto 按 AI 服务器的硬件定
 //	POST /api/ai/test                   {"mode", "url", "token"} 不保存，只试一下连不连得上、多快（管理员）
 //	POST /api/ai/models/{id}/download   在 AI 服务上下载模型（管理员）；从哪下载 AI 服务自己试哪个通、哪个快
@@ -287,6 +293,7 @@ func (a *Admin) status(w http.ResponseWriter, r *http.Request) {
 		"in_use":    a.models(),
 		"tier":      tierOf(a.models()),
 		"tier_auto": a.isAuto(),
+		"tiers":     slices.Sorted(maps.Keys(Tiers)), // 能选哪几档，YesNAS 按它决定用不用多语言
 	}
 	if a.reprocess != nil {
 		if p, err := a.reprocess(r.Context()); err == nil {
@@ -443,7 +450,7 @@ func (a *Admin) setTier(w http.ResponseWriter, r *http.Request) {
 	}
 	t, ok := Tiers[req.Tier]
 	if !ok && req.Tier != TierAuto {
-		httpx.Error(w, http.StatusBadRequest, "tier 应该是 auto、quality、balanced 或 lite")
+		httpx.Error(w, http.StatusBadRequest, "tier 应该是 auto、quality、balanced、lite 或 multilingual")
 		return
 	}
 	if a.switcher == nil {

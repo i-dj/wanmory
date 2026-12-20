@@ -1,6 +1,6 @@
 // Package clip 是看照片内容的几件事，都把预览图发给 AI 服务（见 ml/）：
 //
-//   - clip 任务：算 CLIP 向量（Chinese-CLIP），存进 clip_embeddings；
+//   - clip 任务：算 CLIP 向量（Chinese-CLIP 或 Clipstral），存进 clip_embeddings；
 //   - ocr 任务：认出照片里的字，存进 assets.ocr_text；
 //   - 搜索（Search）：搜索词同时按字搜（照片里有这些字）和按意思搜（CLIP 向量离得近），见 search.go；
 //   - 分类（tags）：照片和一组中文描述（「手机屏幕截图」「身份证」「一桌饭菜」……）比，再结合认出来的字，
@@ -15,6 +15,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -33,7 +34,11 @@ var dims = map[string]int{
 	"chinese-clip-vit-h-14": 1024,
 	"chinese-clip-vit-l-14": 768,
 	"chinese-clip-vit-b-16": 512,
+	multilingualModel:       1024,
 }
+
+// multilingualModel（Clipstral）认各种语言的文字，别的几个只认中文
+const multilingualModel = "clipstral-1b"
 
 const (
 	ocrModel         = "pp-ocrv6-small" // 和 AI 服务的 ocr.MODEL_ID 一致
@@ -263,8 +268,23 @@ func (s *Service) retagStale(ctx context.Context) (bool, error) {
 	return true, nil
 }
 
+// textsAtOnce：一次请求最多算几段文字。分类描述有一百多段，在小机器上一次算完会超时
+const textsAtOnce = 16
+
 // texts 让 AI 服务用 model 算几段文字的向量
 func (s *Service) texts(ctx context.Context, model string, texts []string) ([][]float32, error) {
+	var all [][]float32
+	for part := range slices.Chunk(texts, textsAtOnce) {
+		vecs, err := s.someTexts(ctx, model, part)
+		if err != nil {
+			return nil, err
+		}
+		all = append(all, vecs...)
+	}
+	return all, nil
+}
+
+func (s *Service) someTexts(ctx context.Context, model string, texts []string) ([][]float32, error) {
 	pred, err := s.ai.Predict(ctx, nil, "", ai.Tasks{ClipText: &ai.ClipTextTask{Model: model, Texts: texts}})
 	if err != nil {
 		return nil, err

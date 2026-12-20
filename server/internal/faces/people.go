@@ -189,6 +189,7 @@ func (s *Service) updatePerson(w http.ResponseWriter, r *http.Request) {
 type Status struct {
 	AI      string `json:"ai"`      // AI 服务地址
 	Healthy bool   `json:"healthy"` // 现在连得上
+	Off     bool   `json:"off"`     // 关掉了：排着的先不做
 	Model   string `json:"model"`
 	Pending int    `json:"pending"` // 排队、正在做的照片
 	Failed  int    `json:"failed"`
@@ -198,7 +199,7 @@ type Status struct {
 }
 
 func (s *Service) status(w http.ResponseWriter, r *http.Request) {
-	st := Status{Healthy: s.healthy.Load()}
+	st := Status{Healthy: s.healthy.Load(), Off: s.Off != nil && s.Off()}
 	// AI 服务的地址（内网地址、端口）和用的模型只给登录的人看，访客只看进度
 	if auth.UserID(r.Context()) != uuid.Nil {
 		st.AI, st.Model = s.ai.URL(), s.Model()

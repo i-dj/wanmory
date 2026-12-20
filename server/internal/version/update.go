@@ -57,12 +57,18 @@ type Updates struct {
 	list    []Release
 	checked time.Time
 	err     error
+
+	center    string                       // 发布中心（center.go），空的时候（别的仓库）不问；测试时换成本地的
+	centerKey string                       // 发布中心的公钥，测试时换成测试用的
+	device    func(context.Context) string // 这台相册的随机编号，见 SetDevice
+	minBuild  int                          // 发布中心说低于它的必须升级
 }
 
 func NewUpdates(repo string) *Updates {
 	u := &Updates{repo: repo, github: "https://api.github.com", notes: notesURL, client: &http.Client{Timeout: 10 * time.Second}}
 	if repo == DefaultRepo {
 		u.feed = feedURL
+		u.center, u.centerKey = centerURL, centerKey // 别的仓库（自己改的版本）不在发布中心发布，不问
 	}
 	return u
 }
@@ -108,6 +114,10 @@ func (u *Updates) status(w http.ResponseWriter, r *http.Request) {
 	}
 	resp["releases"] = newer
 	resp["update_available"] = len(newer) > 0 && Version != "dev"
+	// 发布中心要求低于某一版的必须升级（例如修了安全问题）
+	u.mu.Lock()
+	resp["required"] = len(newer) > 0 && Build(Version) > 0 && Build(Version) < u.minBuild
+	u.mu.Unlock()
 	httpx.JSON(w, http.StatusOK, resp)
 }
 
@@ -119,6 +129,22 @@ func (u *Updates) get(ctx context.Context, refresh bool) ([]Release, time.Time, 
 	if !u.checked.IsZero() && age < cacheFor && (!refresh || age < minRefresh) {
 		return u.list, u.checked, u.err
 	}
+	list, checked, err := u.fetchAll(ctx)
+	if u.center == "" {
+		return list, checked, err
+	}
+	latest, cerr := u.fetchCenter(ctx)
+	if cerr != nil {
+		log.Printf("update: cannot ask the release center, going by the website and GitHub: %v", cerr)
+		return list, checked, err
+	}
+	// 发布中心说了算：最新到哪一版、低于哪一版必须升级；官网和 GitHub 都问不到时用它的说明
+	u.list, u.err, u.minBuild = upTo(list, latest, u.repo), nil, latest.MinBuild
+	return u.list, u.checked, nil
+}
+
+// fetchAll 问官网，问不到再直接问 GitHub，结果记下来
+func (u *Updates) fetchAll(ctx context.Context) ([]Release, time.Time, error) {
 	if u.feed != "" {
 		list, err := u.fetchFeed(ctx)
 		if err == nil {

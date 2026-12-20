@@ -13,7 +13,9 @@ import "strings"
 // 管理员也一样：只看得到自己的和别人分享的，看不到别人的内容（管理员管统计、账号、AI 服务，不看照片）。
 // 访客（没登录）用 uuid.Nil，只看得到全家都能看的。隐藏、删除另外判断。
 func Visible(a, u string) string {
-	return strings.NewReplacer("A.", a+".", "$U", u).Replace(`(A.uploaded_by IS NULL OR A.uploaded_by = $U
+	// 停用的来源文件夹里的照片谁都看不到（文件不动，重新启用就回来）
+	return strings.NewReplacer("A.", a+".", "$U", u).Replace(`(NOT EXISTS (SELECT 1 FROM sources vsrc WHERE vsrc.id = A.source_id AND NOT vsrc.enabled)
+		AND (A.uploaded_by IS NULL OR A.uploaded_by = $U
 		OR EXISTS (SELECT 1 FROM asset_shares vs WHERE vs.asset_id = A.id AND vs.user_id = $U)
 		OR EXISTS (SELECT 1 FROM library_shares vl WHERE vl.owner_id = A.uploaded_by AND vl.user_id = $U)
 		OR EXISTS (SELECT 1 FROM album_assets vx JOIN albums val ON val.id = vx.album_id
@@ -21,5 +23,5 @@ func Visible(a, u string) string {
 			  AND (val.owner_id = A.uploaded_by OR vx.added_by = A.uploaded_by)
 			  AND (val.owner_id = $U
 			       OR NOT EXISTS (SELECT 1 FROM album_members vm WHERE vm.album_id = val.id)
-			       OR EXISTS (SELECT 1 FROM album_members vm WHERE vm.album_id = val.id AND vm.user_id = $U))))`)
+			       OR EXISTS (SELECT 1 FROM album_members vm WHERE vm.album_id = val.id AND vm.user_id = $U)))))`)
 }

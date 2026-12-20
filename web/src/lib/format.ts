@@ -1,5 +1,6 @@
 // 照片信息的显示格式。
 
+import { EMBEDDED } from '@/lib/base'
 import type { Asset, Camera } from './api'
 import { fmtMonth, locale, t as tr } from '@/i18n'
 
@@ -78,7 +79,18 @@ export function formatCoords(lat: number, lon: number): string {
   return `${Math.abs(lat).toFixed(4)}°${ns}, ${Math.abs(lon).toFixed(4)}°${ew}`
 }
 
+// formatSize 是文件大小。内嵌时和 YesNAS 一样按 1000 算、GB 两位小数（同样的照片在两边数字一致）；单独运行时按 1024 算
 export function formatSize(bytes: number): string {
+  if (EMBEDDED) {
+    const units = ['KB', 'MB', 'GB', 'TB']
+    let n = bytes / 1000
+    let i = 0
+    while (n >= 1000 && i < units.length - 1) {
+      n /= 1000
+      i++
+    }
+    return `${i ? +n.toFixed(Math.min(i, 2)) : Math.max(1, Math.round(n))} ${units[i]}`
+  }
   if (bytes >= 1 << 30) return `${(bytes / (1 << 30)).toFixed(1)} GB`
   if (bytes >= 1 << 20) return `${(bytes / (1 << 20)).toFixed(1)} MB`
   return `${Math.max(1, Math.round(bytes / 1024))} KB`
@@ -110,7 +122,7 @@ export function formatMonthSpan(first: string | Date, last: string | Date): stri
 export function formatCounts({ photos, videos, bytes }: { photos: number; videos: number; bytes: number }): string {
   const parts = [photos > 0 && tr('{photos} 张照片', { photos }), videos > 0 && tr('{videos} 个视频', { videos })]
     .filter(Boolean)
-    .join(tr('、'))
+    .join(EMBEDDED ? ' · ' : tr('、'))
   return parts ? `${parts} · ${formatSize(bytes)}` : ''
 }
 

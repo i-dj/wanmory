@@ -1,7 +1,7 @@
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import AlbumDialog from '@/components/albums/AlbumDialog'
 import Sidebar, { ACCOUNT_PATH, SETTINGS_PATH } from '@/components/layout/Sidebar'
-import { BackContext } from '@/components/layout/PageHeader'
+import { BackContext, MenuContext } from '@/components/layout/PageHeader'
 import { EMBEDDED } from '@/lib/base'
 import { useAlbums } from '@/hooks/useAlbums'
 import { usePeople } from '@/hooks/usePeople'
@@ -39,6 +39,7 @@ import BurstsPage from '@/pages/BurstsPage'
 import SettingsPage from '@/pages/SettingsPage'
 import AccountPage from '@/pages/AccountPage'
 import { showError } from '@/lib/dialog'
+import { report } from '@/lib/report'
 import { SearchScope } from '@/components/photos/GlobalSearch'
 import { t } from '@/i18n'
 
@@ -57,7 +58,8 @@ export default function App() {
   const [justCreated, setJustCreated] = useState<string | null>(null) // 刚建好的相册，打开后自动弹出「添加照片」
   const [albumVersion, setAlbumVersion] = useState(0) // 改了智能相册的条件后加一，照片页据此重新加载
   // 设置页、相册列表、人物列表和人物的「成长」「足迹」「合影」不是照片页；其他地址都是照片页的某个分类
-  const route = findRoute(path, albums ?? [], people ?? []) ?? { view: LIBRARY }
+  const found = findRoute(path, albums ?? [], people ?? [])
+  const route = found ?? { view: LIBRARY }
   const personTab = route.person && route.tab && route.tab !== 'photos' ? route.tab : null
   const page =
     path === SETTINGS_PATH
@@ -135,8 +137,19 @@ export default function App() {
   const backTo = EMBEDDED && (!onSettings || page === 'person') ? route.back : undefined // 人物的成长、足迹、合影也算
   const back = useMemo(() => (backTo ? { to: backTo, go: navigate } : null), [backTo, navigate])
 
+  const [menuOpen, setMenuOpen] = useState(false) // 窄屏上的菜单
+  const openMenu = useCallback(() => setMenuOpen(true), [])
+
   // 直接打开相册地址时，等相册列表加载出来再显示，免得先闪一下图库
   const waiting = (albums === null && path.startsWith('/album/')) || (people === null && path.startsWith('/person/'))
+
+  // 地址对不上任何页面（显示的是图库）：上报 404。等 3 秒，刚删掉、刚换页时的一瞬间不算
+  const missing = !found && page === 'photos' && !waiting
+  useEffect(() => {
+    if (!missing) return
+    const timer = window.setTimeout(() => report({ kind: '404', message: 'Page not found', status: 404 }), 3000)
+    return () => clearTimeout(timer)
+  }, [missing, path])
 
   // 从别的页面回到图库时：浏览器把隐藏期间的图片解码数据丢了，直接显示会一张张慢慢出来。
   // 先让屏幕里这一屏的图片解码好（最多等 0.45 秒），再把整个图库淡入，看着就是整体柔和地出现
@@ -181,9 +194,12 @@ export default function App() {
   return (
     <SearchScope.Provider value={searchScope}>
       <BackContext.Provider value={back}>
+      <MenuContext.Provider value={openMenu}>
       <div className="min-h-screen overflow-x-clip md:flex">
         <Sidebar
           hidden={!!back}
+          open={menuOpen}
+          setOpen={setMenuOpen}
           contentRef={mainRef}
           path={
             route.person
@@ -200,7 +216,7 @@ export default function App() {
           }}
         />
         {/* 相册列表上不盖整页提示：要看得到拖到了哪个相册的封面上 */}
-        {pageDrop && page !== 'albums' && <DropOverlay />}
+        {pageDrop && page !== 'albums' && <DropOverlay unsupported={pageDrop === 'other'} />}
         <main ref={mainRef} className="min-w-0 flex-1 px-4 pb-16 md:px-8">
           {/* 照片页一直挂着，只是在设置页、人物页时隐藏：上传队列在里面，切过去也不会中断上传 */}
           {/* 隐藏时不用 display:none（浏览器会把里面图片解码好的数据丢掉，回来时一张张重新出来），
@@ -221,6 +237,7 @@ export default function App() {
               people={people ?? []}
               onPeopleChanged={refreshPeople}
               onCreateAlbum={(assetIds) => setDialog({ mode: 'create', assetIds })}
+              onEditAlbum={(album) => setDialog({ mode: 'edit', album })}
               albumVersion={albumVersion}
               autoAddTo={justCreated}
               onAutoAdded={clearJustCreated}
@@ -246,6 +263,7 @@ export default function App() {
             <PersonPage
               key={route.person.id}
               person={route.person}
+              people={people}
               tab={personTab}
               navigate={navigate}
               onChanged={refreshPeople}
@@ -263,6 +281,7 @@ export default function App() {
           />
         )}
       </div>
+      </MenuContext.Provider>
       </BackContext.Provider>
     </SearchScope.Provider>
   )

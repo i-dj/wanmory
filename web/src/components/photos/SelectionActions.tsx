@@ -19,7 +19,14 @@ import {
   UsersRound,
 } from 'lucide-react'
 import { type ReactNode, useCallback, useRef, useState } from 'react'
-import Popover, { MenuDivider, MenuItem, menuItemClass, ToolbarButton } from '@/components/ui/Popover'
+import Popover, {
+  MenuDivider,
+  MenuItem,
+  menuItemClass,
+  menuPad,
+  menuTitle,
+  ToolbarButton,
+} from '@/components/ui/Popover'
 import { useDismiss } from '@/hooks/useDismiss'
 import AlbumCover from '@/components/albums/AlbumCover'
 import {
@@ -30,12 +37,15 @@ import {
   isSynced,
   type MoveTarget,
   type Person,
+  purgePreview,
 } from '@/lib/api'
+import { askHost, EMBEDDED, hasHostTasks, TOOLBAR_BUTTON } from '@/lib/base'
 import { cx } from '@/lib/cx'
+import { deleteText } from '@/lib/deleteText'
 import { shareAssets } from '@/lib/share'
 import { useCurrentUser } from '@/lib/session'
 import { useMembers } from '@/hooks/useMembers'
-import { showAlert } from '@/lib/dialog'
+import { askConfirm, showAlert } from '@/lib/dialog'
 import DeleteConfirm from './DeleteConfirm'
 import ShareDialog from './ShareDialog'
 import { t } from '@/i18n'
@@ -73,7 +83,7 @@ export default function SelectionActions({
   onAddToAlbum: (album: Album) => void
   onCreateAlbum: () => void // 用选中的照片新建相册
   onRemoveFromAlbum: () => void
-  onPurge?: () => void // 「最近删除」里永久删除
+  onPurge?: (originals?: boolean) => void // 「最近删除」里永久删除
   person?: Person // 正在看某个人的照片：多一个「人物」按钮，「不是这个人」或者移到别人
   people?: Person[]
   onMovePerson?: (target: MoveTarget) => void
@@ -153,7 +163,7 @@ export function DeleteButton({
   permanent?: boolean
   label?: string
   disabled: boolean
-  onConfirm: () => void
+  onConfirm: (originals?: boolean) => void // originals：永久删除时勾没勾「同时删除源文件」，没问过是空的
 }) {
   const [open, setOpen] = useState(false)
   const close = useCallback(() => setOpen(false), [])
@@ -162,14 +172,43 @@ export function DeleteButton({
   // 成员只能删除自己传的照片，管理员能删任何人的（服务器也会检查）：选了别人的，点了只说明为什么不能删
   const { user } = useCurrentUser()
   const blocked = !user.is_admin && total === undefined && assets.some((a) => a.uploaded_by !== user.id)
+  // 内嵌进 YesNAS 时用它的确认框（不能删时是一句提示），不弹自己那张卡片
+  const ask = async () => {
+    if (!hasHostTasks()) return setOpen((o) => !o)
+    const text = deleteText(assets, total, permanent)
+    if (blocked) return showAlert(text.blocked, t('只能删除自己上传的内容。') + t('如需删除，请联系管理员。'), 'warn')
+    if (!permanent) {
+      if (await askConfirm(text.title, { message: text.message, confirmLabel: text.confirm, danger: true })) onConfirm()
+      return
+    }
+    // 永久删除：有来自照片来源的，原文件默认留着，能删的给一个复选框；问不到时也留着
+    const p = await purgePreview(total === undefined ? assets.map((a) => a.id) : undefined).catch(() => null)
+    const answer = await askHost({
+      title: text.title,
+      desc: p && !p.in_sources ? text.message : t('删除后无法恢复'),
+      confirmText: text.confirm,
+      cancelText: t('取消'),
+      danger: true,
+      ...(p?.deletable && {
+        checkText: t('同时删除源文件'),
+        checkHint: p.others
+          ? t('还有 {m} 位成员也添加了这个文件夹，他们的相册里这些照片也会找不到原文件。', { m: p.others })
+          : undefined,
+      }),
+    })
+    if (answer) onConfirm(answer.checked)
+  }
   return (
     <div ref={anchor} className="relative">
       {label ? (
         <button
           type="button"
           disabled={disabled}
-          onClick={() => setOpen((o) => !o)}
-          className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-danger/25 bg-danger/10 px-3.5 text-body font-medium whitespace-nowrap text-danger transition-colors hover:bg-danger/15 disabled:cursor-not-allowed disabled:opacity-40"
+          onClick={() => void ask()}
+          className={cx(
+            'inline-flex h-9 items-center gap-1.5 rounded-lg border border-danger/25 bg-danger/10 px-3.5 text-body font-medium whitespace-nowrap text-danger transition-colors hover:bg-danger/15 disabled:cursor-not-allowed disabled:opacity-40',
+            TOOLBAR_BUTTON,
+          )}
         >
           <Trash2 className="size-4" strokeWidth={1.8} />
           {label}
@@ -180,7 +219,7 @@ export function DeleteButton({
           label={permanent ? t('永久删除') : t('删除')}
           disabled={disabled}
           pressed={open}
-          onClick={() => setOpen((o) => !o)}
+          onClick={() => void ask()}
         />
       )}
       {open && (
@@ -280,7 +319,7 @@ function AlbumButton({
     <Popover
       open={open}
       onClose={() => setOpen(false)}
-      className="w-60 p-1"
+      className={cx('w-60', menuPad)}
       trigger={
         <ToolbarButton
           icon={FolderPlus}
@@ -295,7 +334,7 @@ function AlbumButton({
       {others.length > 0 && (
         <>
           <MenuDivider />
-          <p className="px-3 pt-1.5 pb-1 text-caption font-medium text-muted">{t('添加到')}</p>
+          <p className={menuTitle}>{t('添加到')}</p>
           <div className="max-h-64 overflow-y-auto">
             {others.map((a) => (
               <button
@@ -303,7 +342,7 @@ function AlbumButton({
                 type="button"
                 role="menuitem"
                 onClick={pick(() => onAdd(a))}
-                className={cx(menuItemClass, 'px-2')}
+                className={cx(menuItemClass, EMBEDDED ? 'text-fg/75' : 'px-2')}
               >
                 <AlbumCover album={a} className="size-6 rounded-item" />
                 <span className="min-w-0 flex-1 truncate">{a.name}</span>
@@ -341,7 +380,7 @@ function PersonButton({
     <Popover
       open={open}
       onClose={() => setOpen(false)}
-      className="w-64 p-1"
+      className={cx('w-64', menuPad)}
       trigger={
         <ToolbarButton
           icon={UserRoundCog}
@@ -354,7 +393,7 @@ function PersonButton({
     >
       <MenuItem icon={UserMinus} label={t('不是「{name}」', { name })} onClick={pick(null)} />
       <MenuDivider />
-      <p className="px-3 pt-1.5 pb-1 text-caption font-medium text-muted">{t('移到')}</p>
+      <p className={menuTitle}>{t('移到')}</p>
       <MenuItem icon={UserPlus} label={t('新的人物')} onClick={pick({ newName: '' })} />
       <div className="max-h-64 overflow-y-auto">
         {others.map((p) => (
@@ -363,7 +402,7 @@ function PersonButton({
             type="button"
             role="menuitem"
             onClick={pick({ person: p.id })}
-            className={cx(menuItemClass, 'px-2')}
+            className={cx(menuItemClass, EMBEDDED ? 'text-fg/75' : 'px-2')}
           >
             <span className="flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-full bg-line">
               {p.cover ? (
@@ -474,7 +513,7 @@ function MenuButton({ children }: { children: (close: () => void) => ReactNode }
       open={open}
       onClose={close}
       align="end"
-      className="w-48 p-1"
+      className={cx(EMBEDDED ? 'w-56' : 'w-48', menuPad)}
       trigger={<ToolbarButton icon={Ellipsis} label={t('更多')} pressed={open} onClick={() => setOpen((o) => !o)} />}
     >
       {children(close)}

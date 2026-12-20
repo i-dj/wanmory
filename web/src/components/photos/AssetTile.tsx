@@ -1,8 +1,11 @@
 import { EyeOff } from 'lucide-react'
-import { memo, useRef, useState } from 'react'
+import { memo, useEffect, useRef, useState } from 'react'
 import { type Asset, originalUrl, previewUrl, thumbnailUrl } from '@/lib/api'
 import TileActions from './TileActions'
+import { Blur } from '@/components/ui/SoftImage'
+import { EMBEDDED } from '@/lib/base'
 import { cx } from '@/lib/cx'
+import { tilePosition } from '@/lib/frame'
 import { sincePageEnter } from '@/lib/pageEnter'
 import VideoBadge from './VideoBadge'
 import { t } from '@/i18n'
@@ -23,10 +26,11 @@ const ACTIONS_MIN_WIDTH = 136 // 照片宽度小于这个时，悬停只显示�
 const canHover = window.matchMedia('(hover: hover)').matches
 
 // AssetTile 是网格里的一张。格子的大小已经按照片原比例算好（见 PhotoGrid 的排版），照片铺满格子；
-// 极窄极长的照片（全景、长截图）格子比例有上下限，多出来的部分裁掉。加载前先铺一块底色占位，照片淡入后盖住它。
+// 极窄极长的照片（全景、长截图）格子比例有上下限，多出来的部分裁掉。加载前先铺一块底色、模糊的小图（见 SoftImage）占位，照片淡入后盖住它。
 function AssetTile({
   asset,
   width,
+  height,
   selected,
   markHidden,
   readOnly,
@@ -35,7 +39,8 @@ function AssetTile({
   onSelect,
 }: {
   asset: Asset
-  width: number // 格子的宽度（像素）
+  width: number // 格子的宽度、高度（像素）
+  height: number
   selected: boolean
   readOnly?: boolean // 只能看（访客）：不显示悬停时的选中、收藏、星级
   markHidden?: boolean // 隐藏了的照片左下角标一个小眼睛（见 PhotoGrid）
@@ -47,8 +52,15 @@ function AssetTile({
   // 滚回看过的地方时格子会重新放进页面，缩略图从缓存里马上就有，再淡入一次反而一闪一闪的
   const [loaded, setLoaded] = useState<'no' | 'fade' | 'quick' | 'instant'>('no')
   const mountedAt = useRef(performance.now())
+  // 淡入完了，底下模糊的占位图拿掉
+  useEffect(() => {
+    if (loaded !== 'fade' && loaded !== 'quick') return
+    const timer = setTimeout(() => setLoaded('instant'), loaded === 'quick' ? QUICK_FADE_MS : FADE_MS)
+    return () => clearTimeout(timer)
+  }, [loaded])
   const [broken, setBroken] = useState(false)
   const root = useRef<HTMLDivElement>(null)
+  const position = EMBEDDED ? tilePosition(asset, { w: width, h: height }) : undefined
   const [hovered, setHovered] = useState(false)
   const open = () => asset.has_thumbnail && onOpen(asset)
   const hoverPlay = useHoverPlay(asset.type === 'video' && asset.has_thumbnail && canHover)
@@ -56,7 +68,7 @@ function AssetTile({
   return (
     <div
       ref={root}
-      className="group relative size-full overflow-hidden rounded-xl bg-line"
+      className={cx('group relative size-full overflow-hidden bg-line', EMBEDDED ? 'rounded-lg' : 'rounded-xl')}
       onMouseEnter={() => {
         setHovered(true)
         hoverPlay.handlers.onMouseEnter?.()
@@ -66,6 +78,7 @@ function AssetTile({
         hoverPlay.handlers.onMouseLeave?.()
       }}
     >
+      {asset.has_thumbnail && !broken && loaded !== 'instant' && <Blur blur={asset.blur} style={position} />}
       {asset.has_thumbnail && !broken && (
         <img
           src={thumbnailUrl(asset)}
@@ -88,6 +101,7 @@ function AssetTile({
           onError={() => setBroken(true)}
           className="absolute inset-0 size-full object-cover group-hover:scale-105 motion-reduce:transition-none motion-reduce:group-hover:scale-100"
           style={{
+            ...position,
             opacity: loaded === 'no' ? 0 : 1,
             transition:
               loaded === 'instant'

@@ -298,7 +298,8 @@ export default function AISettings() {
               segments={[{ value: 'auto' as const, label: tr('自动') }, ...TIERS].map((t) => ({
                 value: t.value,
                 label: t.label,
-                disabled: !admin || busy,
+                // 旧版本的 AI 服务没有多语言的模型
+                disabled: !admin || busy || (t.value === 'multilingual' && !models.some((m) => m.id === 'clipstral-1b')),
               }))}
             />
           }
@@ -518,11 +519,12 @@ function Progress({ done, total }: { done: number; total: number }) {
   )
 }
 
-// TIERS 是三档模型组合（和后端 ai.Tiers 一致）：档位越高识别越准、越吃算力
+// TIERS 是几档模型组合（和后端 ai.Tiers 一致）：前三档越高识别越准、越吃算力，但只认中文
 const TIERS: { value: AITier; label: string; hint: string }[] = [
   { value: 'quality', label: tr('高精度'), hint: tr('识别最准，适合 Apple 芯片 Mac、NVIDIA 显卡。') },
   { value: 'balanced', label: tr('均衡'), hint: tr('语义搜索换小一号的模型，适合 Intel i5 级别的 NAS。') },
   { value: 'lite', label: tr('轻量'), hint: tr('人脸、语义搜索都用小模型，适合 N100、树莓派 5。') },
+  { value: 'multilingual', label: tr('多语言'), hint: tr('用哪种语言描述都能搜，适合 8 GB 以上内存的机器。') },
 ]
 
 // recommendFor 是换到计算设备 d 后自动档会选哪档（和后端 ai.Recommend 一样：有显卡且不是仅 CPU 用高精度，

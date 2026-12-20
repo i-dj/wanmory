@@ -1,8 +1,9 @@
 import PageHeader from '@/components/layout/PageHeader'
 import { ALBUM_GRID } from '@/components/ui/CoverCard'
-import { ImageIcon, Lock, Plus, Sparkles } from 'lucide-react'
+import { CirclePlus, ImageIcon, Lock, Plus, Sparkles } from 'lucide-react'
 import { useState } from 'react'
 import EmptyState from '@/components/ui/EmptyState'
+import SoftImage from '@/components/ui/SoftImage'
 import { cx } from '@/lib/cx'
 import AlbumMenu from '@/components/albums/AlbumMenu'
 import CoverPicker from '@/components/albums/CoverPicker'
@@ -14,7 +15,7 @@ import { uploadQueue } from '@/lib/uploads'
 import { useCurrentUser } from '@/lib/session'
 import { albumPath } from '@/lib/views'
 import { t } from '@/i18n'
-import { withBase } from '@/lib/base'
+import { EMBEDDED, withBase } from '@/lib/base'
 
 // AlbumsPage 是「相册」：所有相册一张张方形封面卡片，名字和张数写在封面下方。
 // 点卡片打开相册；鼠标移上去右上角出现「…」，在卡片上右键也是同一个菜单（修改封面、重命名 / 智能相册的条件、删除）。
@@ -48,7 +49,7 @@ export default function AlbumsPage({
         subtitle={albums?.length ? t('{v0} 个相册', { v0: albums.length.toLocaleString() }) : ''}
         right={
           !guest && (
-            <Button primary onClick={onNew}>
+            <Button primary toolbar onClick={onNew}>
               <span className="flex items-center gap-1">
                 <Plus className="size-4" strokeWidth={2.2} />
                 {t('新建相册')}
@@ -60,7 +61,7 @@ export default function AlbumsPage({
 
       {albums && albums.length === 0 && (
         <EmptyState
-          icon={ImageIcon}
+          icon={EMBEDDED ? CirclePlus : ImageIcon}
           title={t('还没有相册')}
           hint={t('点右上角「新建相册」，或者在图库里选中照片后放进新相册。')}
         />
@@ -108,12 +109,14 @@ export default function AlbumsPage({
               {/* 封面 */}
               <span className="relative block aspect-square overflow-hidden rounded-[16px] bg-line ring-accent ring-offset-2 ring-offset-page transition group-has-[a:focus-visible]:ring-2">
                 {album.cover ? (
-                  <img
+                  <SoftImage
+                    key={album.cover}
+                    blur={album.cover_blur}
                     src={assetThumbUrl(album.cover)}
                     alt=""
                     loading="lazy"
                     draggable={false}
-                    className="size-full object-cover transition-transform duration-300 group-hover:scale-105"
+                    className="absolute inset-0 size-full object-cover transition-transform duration-300 group-hover:scale-105"
                   />
                 ) : (
                   <span className="flex size-full items-center justify-center bg-radial from-accent/10 to-transparent to-75%">

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { UploadSection, useUploadSummary } from '@/components/upload/UploadPanel'
 import { useAnchorPosition } from '@/hooks/useAnchorPosition'
+import { useHostTasks } from '@/lib/base'
 import { cx } from '@/lib/cx'
 import { useCurrentUser } from '@/lib/session'
 import { uploadQueue, useUploads } from '@/lib/uploads'
@@ -15,10 +16,12 @@ const CLOSE_DELAY = 2500 // 毫秒，面板开着、什么都做完了：显示�
 // ActivityCapsule 是每一页右上角（工具按钮左边）的状态胶囊：有照片在上传、后台在导入或 AI 识别时出现，
 // 一句话说现在在做什么（「上传中 11%」「AI 识别 3 / 674」「AI 已暂停」）；点一下展开面板，
 // 上面是上传（总进度、暂停继续、每个文件的列表），下面是后台任务（每类做到哪了、AI 为什么暂停）。
-// 什么都没有时不显示。上传队列是全局的，切到别的页面也接着传。访客不显示
+// 什么都没有时不显示。上传队列是全局的，切到别的页面也接着传。访客不显示；
+// 内嵌进 YesNAS 时也不显示：上传在它的后台任务里（见 lib/hostUploads.ts）
 export default function ActivityCapsule() {
   const { guest } = useCurrentUser()
-  if (guest) return null
+  const inHost = useHostTasks()
+  if (guest || inHost) return null
   return <Capsule />
 }
 
@@ -93,7 +96,7 @@ function Capsule() {
         : p === 'paused'
           ? tr('上传已暂停')
           : p === 'failed'
-            ? summary.title
+            ? (summary.reason ?? summary.title)
             : tr('上传完成')
   } else if (job) {
     const paused = job.key === 'ai' && aiPaused

@@ -1,4 +1,4 @@
-import { useImmersive } from '@/lib/base'
+import { EMBEDDED, useImmersive } from '@/lib/base'
 import { useKeepAwake } from '@/lib/keepAwake'
 import { useSystemClose } from '@/lib/systemClose'
 import {
@@ -29,6 +29,7 @@ import { canUseWebGL, GL_EFFECT_NAMES, GL_EFFECTS, type GLEffect, GLSlideshow } 
 import { MOOD_LABELS, type Mood, MUSIC_CREDIT, TRACKS, trackFor, TrackPlayer } from '@/lib/musicLibrary'
 import Filmstrip from './Filmstrip'
 import DialogButton from '@/components/ui/DialogButton'
+import MenuSelect from '@/components/ui/Select'
 import { DialogActions } from '@/components/ui/Modal'
 import { t as tr } from '@/i18n'
 
@@ -666,33 +667,30 @@ function OptionsDialog({
           </label>
           <Select
             id="slideshow-effect"
+            label={tr('转场')}
             value={effects.some(([n]) => n === draft.effect) ? draft.effect : 'random'}
             onChange={(v) => set('effect', v)}
-          >
-            <option value="random">{tr('随机')}</option>
-            {effects.map(([name, label]) => (
-              <option key={name} value={name}>
-                {label}
-              </option>
-            ))}
-          </Select>
+            options={[['random', tr('随机')], ...effects]}
+          />
 
           <label htmlFor="slideshow-music" className="text-right">
             {tr('音乐')}
           </label>
-          <Select id="slideshow-music" value={musicValue(draft.music)} onChange={(v) => set('music', v)}>
-            <option value="random">{tr('随机')}</option>
-            {(Object.keys(MOOD_LABELS) as Mood[]).map((mood) => (
-              <optgroup key={mood} label={MOOD_LABELS[mood]}>
-                {TRACKS.filter((t) => t.mood === mood).map((t) => (
-                  <option key={t.id} value={`track:${t.id}`}>
-                    {t.title}
-                  </option>
-                ))}
-              </optgroup>
-            ))}
-            <option value="none">{tr('静音')}</option>
-          </Select>
+          <Select
+            id="slideshow-music"
+            label={tr('音乐')}
+            value={musicValue(draft.music)}
+            onChange={(v) => set('music', v)}
+            options={[
+              ['random', tr('随机')],
+              ...(Object.keys(MOOD_LABELS) as Mood[]).flatMap((mood): (string | [string, string])[] => [
+                MOOD_LABELS[mood],
+                ...TRACKS.filter((t) => t.mood === mood).map((t): [string, string] => [`track:${t.id}`, t.title]),
+              ]),
+              null,
+              ['none', tr('静音')],
+            ]}
+          />
 
           <span className="text-right">{tr('循环播放')}</span>
           <Switch label={tr('循环播放')} checked={draft.repeat} onChange={(v) => set('repeat', v)} />
@@ -702,15 +700,11 @@ function OptionsDialog({
           </label>
           <Select
             id="slideshow-background"
+            label={tr('背景')}
             value={draft.background}
             onChange={(v) => set('background', v as BackdropMode)}
-          >
-            {(Object.keys(BACKDROP_LABELS) as BackdropMode[]).map((m) => (
-              <option key={m} value={m}>
-                {BACKDROP_LABELS[m]}
-              </option>
-            ))}
-          </Select>
+            options={(Object.keys(BACKDROP_LABELS) as BackdropMode[]).map((m) => [m, BACKDROP_LABELS[m]])}
+          />
 
           <label htmlFor="slideshow-speed" className="text-right">
             {tr('速度')}
@@ -745,18 +739,41 @@ function OptionsDialog({
   )
 }
 
-// Select 是对话框里的下拉框：深色底，右边一个上下箭头的小方块，样子像 macOS 的弹出按钮
+// Select 是对话框里的下拉框：深色底，右边一个上下箭头的小方块，样子像 macOS 的弹出按钮。options 里的一段文字是下面那组的小标题，null 是这组到此为止。
+// 内嵌进 YesNAS 时用和别处一样的下拉菜单
 function Select({
   id,
+  label,
   value,
   onChange,
-  children,
+  options,
 }: {
   id: string
+  label: string
   value: string
   onChange: (value: string) => void
-  children: ReactNode
+  options: (string | [value: string, label: string] | null)[]
 }) {
+  if (EMBEDDED)
+    return (
+      <MenuSelect
+        label={label}
+        value={value}
+        onChange={onChange}
+        options={options}
+        className="w-full [&>button]:h-9 [&>button]:bg-fg/10"
+      />
+    )
+  // 原生的下拉：连着的几项归到前面那个小标题下
+  const groups: { title: string; items: [string, string][] }[] = [{ title: '', items: [] }]
+  for (const o of options)
+    if (!o || typeof o === 'string') groups.push({ title: o ?? '', items: [] })
+    else groups[groups.length - 1].items.push(o)
+  const option = ([v, name]: [string, string]) => (
+    <option key={v} value={v}>
+      {name}
+    </option>
+  )
   return (
     <div className="relative">
       <select
@@ -765,7 +782,15 @@ function Select({
         onChange={(e) => onChange(e.target.value)}
         className="h-11 w-full appearance-none rounded-control bg-fg/10 pr-11 pl-3.5 text-heading text-fg outline-none focus-visible:ring-2 focus-visible:ring-select/60"
       >
-        {children}
+        {groups.map((g) =>
+          g.title ? (
+            <optgroup key={g.title} label={g.title}>
+              {g.items.map(option)}
+            </optgroup>
+          ) : (
+            g.items.map(option)
+          ),
+        )}
       </select>
       <span className="pointer-events-none absolute top-1/2 right-1.5 flex size-8 -translate-y-1/2 items-center justify-center rounded-item bg-fg/10">
         <ChevronsUpDown className="size-4" />

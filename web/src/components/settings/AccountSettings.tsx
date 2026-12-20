@@ -81,7 +81,7 @@ export default function AccountSettings() {
         ) : (
           <ul className="divide-y divide-line">
             {members?.map((m) => (
-              <li key={m.id} className="flex items-center gap-3 px-5 py-3 md:px-6">
+              <li key={m.id} className="card-px flex items-center gap-3 py-3">
                 <UserAvatar user={m} className="size-9 text-body" />
                 <div className="min-w-0 flex-1">
                   <div className="font-medium">

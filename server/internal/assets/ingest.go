@@ -54,7 +54,7 @@ func kindOf(name string) (struct{ typ, mime string }, error) {
 }
 
 // ingest 把已经完整收到的文件 src 放进照片库：查重、放到上传目录、写数据库、加入 metadata 任务。
-// 网页的普通上传和分片上传最后都走这里。
+// 没放在 YesNAS 里的上传都走这里；放在 YesNAS 里的先试上传人自己的「照片」文件夹，见 save（devices.go）。
 //
 // name 是原始文件名，mtime 是原始修改时间（为空时用当前时间），sum 是 SHA-1（为空时读文件计算）。
 // 文件内容和已有照片完全相同时不保存，返回已有的照片和 duplicate = true（登录的人上传时，只和他看得到的照片比，

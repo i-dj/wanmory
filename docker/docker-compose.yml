@@ -12,7 +12,7 @@
 #   WANMORY_MODELS_DIR   AI models (default ./models)
 #   WANMORY_DB_DIR       Database directory (default: the pgdata volume)
 #   WANMORY_VERSION      Image tag (default latest)
-#   WANMORY_REGISTRY     Image registry (default ghcr.io/i-dj)
+#   WANMORY_REGISTRY     Image registry (default docker.io/yuzbit; also on ghcr.io/i-dj)
 
 services:
   postgres:
@@ -32,7 +32,7 @@ services:
     restart: unless-stopped
 
   server:
-    image: ${WANMORY_REGISTRY:-ghcr.io/i-dj}/wanmory-server:${WANMORY_VERSION:-latest}
+    image: ${WANMORY_REGISTRY:-docker.io/yuzbit}/wanmory-server:${WANMORY_VERSION:-latest}
     environment:
       DATABASE_URL: postgres://wanmory:${WANMORY_DB_PASSWORD:-wanmory}@postgres:5432/wanmory
       WANMORY_ML_URL: http://ml:3003 # Built-in AI service; a remote one can be set in Settings → AI
@@ -56,7 +56,7 @@ services:
 
   # Announces the LAN domain over mDNS (multicast requires host networking)
   mdns:
-    image: ${WANMORY_REGISTRY:-ghcr.io/i-dj}/wanmory-server:${WANMORY_VERSION:-latest}
+    image: ${WANMORY_REGISTRY:-docker.io/yuzbit}/wanmory-server:${WANMORY_VERSION:-latest}
     command: ["mdns"]
     network_mode: host
     environment:
@@ -70,7 +70,7 @@ services:
 
   # Built-in AI service (CPU). Models are downloaded on demand from Settings → AI
   ml:
-    image: ${WANMORY_REGISTRY:-ghcr.io/i-dj}/wanmory-ml:${WANMORY_VERSION:-latest}
+    image: ${WANMORY_REGISTRY:-docker.io/yuzbit}/wanmory-ml:${WANMORY_VERSION:-latest}
     volumes:
       - ${WANMORY_MODELS_DIR:-./models}:/models
     environment:

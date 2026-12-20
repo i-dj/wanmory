@@ -36,14 +36,14 @@ export function LoginLogList({ list, all }: { list: LoginEvent[]; all: boolean }
   return (
     <>
       {list.length === 0 ? (
-        <p className="px-5 py-5 text-body text-muted md:px-6">{t('还没有登录记录')}</p>
+        <p className="card-pad text-body text-muted">{t('还没有登录记录')}</p>
       ) : (
         <ul className="divide-y divide-line">
           {shown.map((e, i) => {
             const dev = describeDevice(e.user_agent)
             const Icon = dev.kind === 'phone' ? Smartphone : dev.kind === 'tablet' ? Tablet : Monitor
             return (
-              <li key={i} className="flex items-center gap-3 px-5 py-3 md:px-6">
+              <li key={i} className="card-px flex items-center gap-3 py-3">
                 <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-fg/[0.06] text-muted">
                   <Icon className="size-4.5" strokeWidth={1.8} />
                 </span>

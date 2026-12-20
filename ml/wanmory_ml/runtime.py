@@ -160,24 +160,24 @@ def providers() -> list[str]:
     return ["CPUExecutionProvider"] if cpu_only() else all_providers()
 
 
-def onnx_session(path: Path, skip: tuple[str, ...] = ()):
+def onnx_session(path: Path, skip: tuple[str, ...] = (), cores: int = 0):
     """加载一个 ONNX 模型，用 providers() 里的加速（去掉 skip 里的）；加速后端吃不下这个模型时退回 CPU。"""
     import onnxruntime as ort
 
     use = [p for p in providers() if p not in skip]
     try:
-        return ort.InferenceSession(str(path), session_options(), providers=use)
+        return ort.InferenceSession(str(path), session_options(cores), providers=use)
     except Exception as e:  # noqa: BLE001 —— 各家加速后端出错时抛的异常类型不一样，统一退回 CPU
         log.warning("loading %s with %s failed (%s), falling back to CPU", use, path.name, e)
-        return ort.InferenceSession(str(path), session_options(), providers=["CPUExecutionProvider"])
+        return ort.InferenceSession(str(path), session_options(cores), providers=["CPUExecutionProvider"])
 
 
-def session_options():
+def session_options(cores: int = 0):
     """ONNX Runtime 的会话设置：一个模型最多用 threads() 个线程（默认会用满所有核，几个模型一起算时线程互相抢）"""
     import onnxruntime as ort
 
     opts = ort.SessionOptions()
-    opts.intra_op_num_threads = threads()
+    opts.intra_op_num_threads = cores or threads()
     opts.inter_op_num_threads = 1
     # 内存池会把算过的最大一块内存留着不还，内存小的机器上关掉（稍慢一点）
     opts.enable_cpu_mem_arena = not small_memory()

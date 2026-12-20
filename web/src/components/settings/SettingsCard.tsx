@@ -30,16 +30,16 @@ export default function SettingsCard({
       id={id}
       className="scroll-mt-24 overflow-hidden rounded-lg border border-line bg-[color-mix(in_srgb,var(--color-surface)_25%,var(--color-page))]"
     >
-      <div className="flex flex-col gap-4 px-5 pt-5 pb-5 sm:flex-row sm:items-start md:px-6 md:pt-6">
+      <div className="card-pad flex flex-col gap-4 sm:flex-row sm:items-start">
         <div className="min-w-0 flex-1">
           <h2 className="text-heading font-semibold">{title}</h2>
           {description && <div className="mt-1.5 text-body text-muted">{description}</div>}
         </div>
         {action && <div className="flex shrink-0 items-center gap-2">{action}</div>}
       </div>
-      {children && <div className={cx('border-t border-line', !flush && 'px-5 py-5 md:px-6 md:py-6')}>{children}</div>}
+      {children && <div className={cx('border-t border-line', !flush && 'card-pad')}>{children}</div>}
       {(footer || footerActions) && (
-        <div className="flex min-h-14 flex-wrap items-center gap-3 border-t border-line bg-page px-5 py-3 md:px-6">
+        <div className="flex card-px min-h-14 flex-wrap items-center gap-3 border-t border-line bg-page py-3">
           <div className="min-w-0 flex-1 text-body text-muted">{footer}</div>
           {footerActions && <div className="flex shrink-0 items-center gap-2">{footerActions}</div>}
         </div>

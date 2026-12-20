@@ -1,6 +1,7 @@
 // 网页左侧的分类：图库、最近添加、收藏、各星级、媒体类型、自动分类、已隐藏、最近删除。路径就是网址。
 
 import type { Album, Asset, AssetStats, Filter, Person } from './api'
+import { EMBEDDED } from './base'
 import { t } from '@/i18n'
 
 export interface View {
@@ -14,6 +15,7 @@ export interface View {
   layout: 'timeline' | 'days'
   dayOf?: (a: Asset) => string // days 布局按哪个时间分组，和列表的排序一致
   note?: string // 标题下面的说明，放在照片数量前面
+  byPlace?: boolean // 足迹里点开的地方：照片按城市分组（不按月），没有右边的时间线
 }
 
 export const LIBRARY: View = {
@@ -50,6 +52,16 @@ export const RATINGS: View[] = [5, 4, 3, 2, 1].map((n) => ({
   count: (s: AssetStats) => s.ratings[n] ?? 0,
   layout: 'timeline',
 }))
+
+// 内嵌进 YesNAS 时「星级」是一页：评过星的都在里面，要看哪几个星级在页面顶上选（见 StarFilter）
+export const STARS = [1, 2, 3, 4, 5]
+export const RATED: View = {
+  path: '/rated',
+  title: t('星级'),
+  filter: { ratings: STARS },
+  empty: t('还没有照片'),
+  layout: 'timeline',
+}
 
 export const HIDDEN: View = {
   path: '/hidden',
@@ -107,7 +119,7 @@ export const MEDIA_KINDS: { kind: NonNullable<Filter['kind']>; label: string }[]
   { kind: 'gif', label: t('动图') },
 ]
 export const kindLabel = (kind: Filter['kind']) => MEDIA_KINDS.find((k) => k.kind === kind)?.label ?? t('照片')
-const PHOTO_VIEWS = [LIBRARY, RECENT, FAVORITES, VIDEOS, ...RATINGS, HIDDEN, DELETED, ...CATEGORY_VIEWS]
+const PHOTO_VIEWS = [LIBRARY, RECENT, FAVORITES, VIDEOS, RATED, ...RATINGS, HIDDEN, DELETED, ...CATEGORY_VIEWS]
 
 // SearchQuery 是搜索框里的搜索词和筛选条件，可以只有其中几样
 export type SearchQuery = Pick<Filter, 'q' | 'camera' | 'lens' | 'tag' | 'kind' | 'person'>
@@ -188,22 +200,30 @@ function memoryRoute(path: string): Route | undefined {
 export const PLACES_PATH = '/places' // 足迹：所有带地点的照片标在一张地图上
 export const BURSTS_PATH = '/bursts' // 连拍整理
 // 足迹地图上点开的一片：拍摄地点在 box（南、西、北、东）里的照片
-export const areaPath = (box: [number, number, number, number], label: string) =>
-  `/places/${box.map((n) => n.toFixed(5)).join(',')}/${encodeURIComponent(label)}`
+// country 给了就只要拍在这个国家的（一个图钉跨了几个国家时按国家分开看）
+export const areaPath = (box: [number, number, number, number], label: string, country?: string) =>
+  `/places/${box.map((n) => n.toFixed(5)).join(',')}${country ? `/country/${country}` : ''}/${encodeURIComponent(label)}`
 
 // 足迹网格里点开的一个城市：只要这个城市的照片（规则见 lib/places.ts 的 CityFilter），box 用来缩小范围
 export const cityPath = (box: [number, number, number, number], spec: string, label: string) =>
   `/places/${box.map((n) => n.toFixed(5)).join(',')}/city/${encodeURIComponent(spec)}/${encodeURIComponent(label)}`
 
 function areaRoute(path: string): Route | undefined {
-  const m = /^\/places\/(-?[\d.]+),(-?[\d.]+),(-?[\d.]+),(-?[\d.]+)(?:\/city\/([^/]+))?\/([^/]+)$/.exec(path)
+  const m =
+    /^\/places\/(-?[\d.]+),(-?[\d.]+),(-?[\d.]+),(-?[\d.]+)(?:\/city\/([^/]+))?(?:\/country\/([a-z]{2}))?\/([^/]+)$/.exec(
+      path,
+    )
   if (!m) return undefined
   const box = m.slice(1, 5).map(Number) as [number, number, number, number]
+  const filter: Filter = { near: box }
+  if (m[5]) filter.city = decodeURIComponent(m[5])
+  if (m[6]) filter.country = m[6]
   return {
     view: {
       path,
-      title: decodeURIComponent(m[6]),
-      filter: m[5] ? { near: box, city: decodeURIComponent(m[5]) } : { near: box },
+      title: decodeURIComponent(m[7]),
+      filter,
+      byPlace: true,
       empty: t('这里的照片已经不在了。'),
       layout: 'timeline',
       note: t('足迹'),
@@ -310,6 +330,7 @@ function findPersonRoute(path: string, people: Person[]): Route | undefined {
 }
 
 export function findRoute(path: string, albums: Album[], people: Person[]): Route | undefined {
+  if (EMBEDDED && path.startsWith('/rating/')) return { view: RATED, sidebar: RATED.path } // 以前每个星级一页
   const fixed = PHOTO_VIEWS.find((v) => v.path === path)
   if (fixed) return { view: fixed } // 分类也在菜单「分类」里，亮它自己
   if (path.startsWith('/person/')) return findPersonRoute(path, people)

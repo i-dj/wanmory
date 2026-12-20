@@ -1,3 +1,4 @@
+import SoftImage from '@/components/ui/SoftImage'
 import { Images, Lock, Sparkles } from 'lucide-react'
 import { useRef } from 'react'
 import { useElementSize } from '@/hooks/useElementSize'
@@ -41,7 +42,10 @@ export default function AlbumHero({
       ref={box}
       className="group relative mt-7 mb-3 h-56 overflow-hidden rounded-2xl bg-line shadow-[0_8px_24px_rgba(30,24,20,0.12)] md:h-72"
     >
-      <img
+      <SoftImage
+        key={asset.id}
+        big
+        blur={asset.blur}
         src={previewUrl(asset)}
         alt=""
         draggable={false}

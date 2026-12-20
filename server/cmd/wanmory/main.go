@@ -26,6 +26,7 @@ import (
 	"github.com/wanmory/wanmory/server/internal/mdns"
 	"github.com/wanmory/wanmory/server/internal/netaccess"
 	"github.com/wanmory/wanmory/server/internal/perf"
+	reporter "github.com/wanmory/wanmory/server/internal/report"
 	"github.com/wanmory/wanmory/server/internal/settings"
 	"github.com/wanmory/wanmory/server/internal/storage"
 	"github.com/wanmory/wanmory/server/internal/version"
@@ -155,15 +156,25 @@ func run(ctx context.Context) error {
 	faceService := faces.NewService(conn, aiClient, models.Face, cfg.ThumbsDir())
 	aiWorker := jobs.NewWorker(conn, aiWorkerName, ai.MaxConcurrency)
 	aiWorker.SetLimit(aiAdmin.Concurrency)
-	aiWorker.SkipDeleted()                 // 「最近删除」里的照片先不做 AI 识别，恢复了再做
-	aiWorker.SetReady(aiAdmin.Ready)       // 档位是自动时，等定下用哪档再开始
+	aiWorker.SkipDeleted()               // 「最近删除」里的照片先不做 AI 识别，恢复了再做
+	aiWorker.SetReady(aiAdmin.Ready)     // 档位是自动时，等定下用哪档再开始
+	aiOff := func(jobType string) bool { // 关掉了人脸识别、图片识别时，各自的任务先留着
+		faces, look := perfService.Off()
+		return jobType == assets.JobFace && faces || (jobType == assets.JobClip || jobType == assets.JobOCR) && look
+	}
+	aiWorker.SetOff(aiOff)
 	aiWorker.SetReady(perfService.AllowAI) // 空闲时 / 夜里才跑（见设置 → 性能）
 	perfService.SetBlocker(func() string {
-		if aiAdmin.ModelsMissing() {
+		if aiAdmin.ModelsMissing(perfService.Off()) {
 			return "AI 模型还没下载，在「系统设置 → AI 设置」里下载后开始"
 		}
 		return ""
 	})
+	faceService.Off = func() bool { off, _ := perfService.Off(); return off }
+	perfService.Faces = func(ctx context.Context) (perf.FaceWork, error) {
+		done, left, pace, err := faceService.Work(ctx)
+		return perf.FaceWork{Done: done, Left: left, Pace: pace}, err
+	}
 	faceService.RegisterJobs(aiWorker)
 
 	// 语义搜索和自动分类（CLIP）：和人脸用同一个 AI 服务、同一个 worker
@@ -223,6 +234,7 @@ func run(ctx context.Context) error {
 		return err == nil && v != "off"
 	})
 	go geoService.Run(ctx)
+	go assetService.BackfillBlur(ctx) // 以前传的照片补上占位小图
 	// 放在 YesNAS 里：谁能读哪个文件夹由 YesNAS 确认（它只认本机直连），宿主机的 /mnt 以只读挂进容器
 	if hostURL := os.Getenv("WANMORY_HOST_URL"); hostURL != "" {
 		mounts, err := assets.ParseMounts(os.Getenv("WANMORY_HOST_MOUNTS"))
@@ -230,9 +242,11 @@ func run(ctx context.Context) error {
 			return err
 		}
 		assetService.SetHostAccess(assets.NewYesNASChecker(hostURL, os.Getenv("WANMORY_IMPORT_TOKEN")), mounts)
+		assetService.SetHomeFinder(assets.NewYesNASHome(hostURL, os.Getenv("WANMORY_IMPORT_TOKEN"))) // 上传的照片存进成员自己的「照片」文件夹（assets/devices.go）
 	}
 	go assetService.RunHiddenSync(ctx) // 私有智能相册「同时隐藏」跟上条件
 	go assetService.RunLibrary(ctx)    // 照片目录：启动后扫一遍，之后每 15 分钟扫一遍
+	go assetService.RunMoves(ctx)      // 照片来源移动位置：接着搬上次没搬完的
 	go assetService.RunSources(ctx)    // 照片来源：启动后扫一遍，之后每 15 分钟扫一遍
 
 	// 家庭账号：没登录的 /api 请求一律拦下（见 internal/auth）
@@ -272,14 +286,25 @@ func run(ctx context.Context) error {
 	settings.NewHandler(settingsStore, registry).Routes(mux)
 	aiAdmin.Routes(mux)
 	perfService.Routes(mux)
-	// 版本号、有没有新版本（设置 → 系统更新，先问官网 wanmory.com，问不到再问 GitHub）。WANMORY_UPDATE_REPO 设成空的就不检查
+	// 版本号、有没有新版本（设置 → 系统更新，先问发布中心 up.yuzbit.com，再问官网 wanmory.com，问不到再问 GitHub）。WANMORY_UPDATE_REPO 设成空的就不检查
 	updateRepo, ok := os.LookupEnv("WANMORY_UPDATE_REPO")
 	if !ok {
 		updateRepo = version.DefaultRepo
 	}
-	version.NewUpdates(updateRepo).Routes(mux)
+	updates := version.NewUpdates(updateRepo)
+	device := updateDevice(settingsStore)
+	updates.SetDevice(device) // 带上这台的随机编号，发布中心统计各版本在用的数量
+	// 报给发布中心：启动和在线、服务器出错、任务失败、网页上的问题和用户反馈（internal/report）
+	reports := reporter.New(filepath.Join(cfg.DataDir, "reports.json"), device)
+	reports.Routes(mux)
+	go reports.Run(ctx)
+	go reports.Hello(ctx)
+	jobs.OnFailed = func(jobType string, err error) {
+		reports.Add(reporter.Feedback{Kind: "error", Message: "job " + jobType + " failed: " + err.Error()})
+	}
+	updates.Routes(mux)
 	storage.NewHandler(roots).Routes(mux)
-	jobs.NewHandler(conn).Routes(mux)
+	jobs.NewHandler(conn, aiOff).Routes(mux)
 	assetService.Routes(mux)
 	faceService.Routes(mux)
 	geoService.Routes(mux)
@@ -293,7 +318,7 @@ func run(ctx context.Context) error {
 	go assets.CleanStaleUploads(ctx, tusDir)
 	mux.Handle("/", webui.Handler()) // 其他路径都是前端页面
 
-	srv := &http.Server{Addr: cfg.Addr, Handler: httpx.SecureHeaders(httpx.Gzip(perfService.Track(authService.Middleware(mux)))), ReadHeaderTimeout: 10 * time.Second,
+	srv := &http.Server{Addr: cfg.Addr, Handler: httpx.SecureHeaders(httpx.Gzip(perfService.Track(authService.Middleware(reports.Watch(mux))))), ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout: 2 * time.Minute} // 空闲的长连接两分钟后关掉，慢慢耗着不放的连接占不满服务器
 
 	workerDone := make(chan struct{})

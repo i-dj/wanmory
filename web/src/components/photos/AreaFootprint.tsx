@@ -161,7 +161,7 @@ function pinPhotos(m: L.Map, points: Point[], online: boolean, go: { current: (t
     for (const pin of clusterPoints(points, (lat, lon) => m.project([lat, lon], zoom))) {
       const icon = L.divIcon({ className: '', html: pinHtml(pin), iconSize: [76, 86], iconAnchor: [38, 86] })
       L.marker([pin.lat, pin.lon], { icon, keyboard: false, zIndexOffset: 1000 + pin.list.length })
-        .on('click', () => void openPin(pin, online, go.current))
+        .on('click', () => openPin(pin, online, go.current, m))
         .addTo(pins)
     }
   }
@@ -179,10 +179,12 @@ function pointBounds(points: Point[]): L.LatLngBounds {
 export function AreaFootprint({
   box,
   city,
+  country,
   navigate,
 }: {
   box: [number, number, number, number]
   city?: string
+  country?: string // 只要拍在这个国家的（一个图钉跨了几个国家时按国家分开看）
   navigate: (to: string) => void
 }) {
   const online = useMapsEnabled()
@@ -195,14 +197,16 @@ export function AreaFootprint({
       const f = city ? parseCitySpec(city) : null
       const inside = all.filter(
         (p) =>
-          p[2] >= s && p[2] <= n && p[3] >= w && p[3] <= e && (!f || inCity(f, p[2], p[3])) && matchPoint(filter, p),
+          p[2] >= s && p[2] <= n && p[3] >= w && p[3] <= e && (!f || inCity(f, p[2], p[3])) &&
+          (!country || p[7] === country) &&
+          matchPoint(filter, p),
       )
       if (alive) setPoints(inside)
     })
     return () => {
       alive = false
     }
-  }, [s, w, n, e, city, filter])
+  }, [s, w, n, e, city, country, filter])
   const cities = useMemo(() => (points ? groupByCity(points) : []), [points])
   if (online === null || !points?.length) return null
   return (

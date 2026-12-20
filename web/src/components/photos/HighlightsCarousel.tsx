@@ -1,6 +1,6 @@
 import { ChevronLeft, ChevronRight, EyeOff, Play } from 'lucide-react'
 import { EMBEDDED } from '@/lib/base'
-import { type CSSProperties, useEffect, useLayoutEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useState } from 'react'
 import {
   type Asset,
   type Filter,
@@ -13,8 +13,11 @@ import {
 } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { showError } from '@/lib/dialog'
+import { frame, type Size } from '@/lib/frame'
 import { cameraName, formatExposure, lensName, viewerDate } from '@/lib/format'
 import { useCurrentUser } from '@/lib/session'
+import SoftImage, { Blur } from '@/components/ui/SoftImage'
+import { BANNER, BannerCaption, BannerControls, BannerShade } from './Banner'
 import SharerAvatar from './SharerAvatar'
 import { t as tr } from '@/i18n'
 
@@ -27,19 +30,36 @@ const readKnown = () => {
   }
 }
 
-// 精选还在读：占着和轮播一样大的位置，淡淡的底
-function HighlightsPlaceholder() {
+// 这次就挑好下次打开时第一张放哪张，记下它的占位小图：下次一上来就是这张照片的模糊图，读到后原地变清晰。
+// 每次还是不一样的照片。换了账号、筛选条件就不用
+const NEXT_KEY = 'wanmory.nextHighlight'
+type Next = { for: string; id: string; blur: string; position?: string }
+function readNext(who: string): Next | null {
+  try {
+    const next = JSON.parse(localStorage.getItem(NEXT_KEY) ?? 'null') as Next | null
+    return EMBEDDED && next?.for === who ? next : null
+  } catch {
+    return null
+  }
+}
+
+// 精选还在读：占着和轮播一样大的位置，铺着第一张的模糊图（没有记下来的就是淡淡的底）
+function HighlightsPlaceholder({ next }: { next: Next | null }) {
   return (
     <section
       aria-hidden="true"
-      className={cx('overflow-hidden rounded-2xl', EMBEDDED ? 'mt-5' : 'mt-7 border border-line bg-surface')}
+      className={
+        EMBEDDED ? cx(BANNER, 'md:flex-[5]') : 'mt-7 overflow-hidden rounded-2xl border border-line bg-surface'
+      }
     >
       <div
         className={cx(
-          'w-full bg-fg/[0.04]',
-          EMBEDDED ? 'aspect-[16/9] max-h-[22rem] md:aspect-[3.6/1]' : 'aspect-[16/9] max-h-[24rem] md:aspect-[3.2/1]',
+          'relative w-full overflow-hidden bg-fg/[0.04]',
+          EMBEDDED ? 'h-full' : 'aspect-[16/9] max-h-[24rem] md:aspect-[3.2/1]',
         )}
-      />
+      >
+        <Blur big blur={next?.blur} style={{ objectPosition: next?.position }} />
+      </div>
     </section>
   )
 }
@@ -61,8 +81,9 @@ export default function HighlightsCarousel({
   onOpen: (list: Asset[], index: number) => void
   onPlay: () => void // 播放精选：最多 100 张的精选幻灯片（不只是轮播里这几张），PhotosPage 去读
 }) {
-  const { guest } = useCurrentUser()
-  const [loaded, remove] = useHighlights(filter)
+  const { guest, user } = useCurrentUser()
+  const who = `${user.id}|${JSON.stringify(filter)}`
+  const [loaded, remove] = useHighlights(filter, who)
   const [index, setIndex] = useState(0)
   const [paused, setPaused] = useState(false)
   const [stage, setStage] = useState<HTMLDivElement | null>(null)
@@ -84,11 +105,18 @@ export default function HighlightsCarousel({
     if (!loaded) return
     try {
       localStorage.setItem(KNOWN_KEY, count ? '1' : '0')
+      if (!EMBEDDED || !list || !size) return
+      const next = list[count > 1 ? 1 + Math.floor(Math.random() * (count - 1)) : 0]
+      if (!next?.blur) return
+      const position = frame(next, size)?.objectPosition
+      localStorage.setItem(NEXT_KEY, JSON.stringify({ for: who, id: next.id, blur: next.blur, position }))
     } catch {
       /* 存不了就算了 */
     }
-  }, [loaded, count])
-  if (!loaded) return !guest && readKnown() ? <HighlightsPlaceholder /> : null
+    // list、size 变了不用重挑，张数变了才要
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loaded, count, !size])
+  if (!loaded) return !guest && readKnown() ? <HighlightsPlaceholder next={readNext(who)} /> : null
   if (!list || count === 0) return null
   const go = (d: number) => setIndex((current + d + count) % count)
   const asset = list[current]
@@ -97,10 +125,11 @@ export default function HighlightsCarousel({
     <section
       aria-label={tr('精选照片')}
       aria-roledescription={tr('轮播')}
-      className={cx(
-        'overflow-hidden rounded-2xl',
-        EMBEDDED ? 'mt-5' : 'mt-7 border border-line bg-surface shadow-[0_8px_24px_rgba(30,24,20,0.1)]',
-      )}
+      className={
+        EMBEDDED
+          ? cx(BANNER, 'md:flex-[5]')
+          : 'mt-7 overflow-hidden rounded-2xl border border-line bg-surface shadow-[0_8px_24px_rgba(30,24,20,0.1)]'
+      }
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
     >
@@ -108,7 +137,7 @@ export default function HighlightsCarousel({
         ref={setStage}
         className={cx(
           'group relative w-full overflow-hidden bg-black',
-          EMBEDDED ? 'aspect-[16/9] max-h-[22rem] md:aspect-[3.6/1]' : 'aspect-[16/9] max-h-[24rem] md:aspect-[3.2/1]',
+          EMBEDDED ? 'h-full' : 'aspect-[16/9] max-h-[24rem] md:aspect-[3.2/1]',
         )}
       >
         {/* 所有精选叠在一起，当前这张淡入；离当前远的先不加载大图 */}
@@ -131,8 +160,14 @@ export default function HighlightsCarousel({
           </button>
         ))}
         {/* 下面和左边压暗，白字在亮的照片上也看得清 */}
-        <div className="pointer-events-none absolute inset-0 z-[2] bg-linear-to-t from-black/75 via-black/20 to-transparent" />
-        <div className="pointer-events-none absolute inset-0 z-[2] bg-linear-to-r from-black/40 to-transparent to-55%" />
+        {EMBEDDED ? (
+          <BannerShade />
+        ) : (
+          <>
+            <div className="pointer-events-none absolute inset-0 z-[2] bg-linear-to-t from-black/75 via-black/20 to-transparent" />
+            <div className="pointer-events-none absolute inset-0 z-[2] bg-linear-to-r from-black/40 to-transparent to-55%" />
+          </>
+        )}
 
         {count > 1 && (
           <>
@@ -160,35 +195,15 @@ export default function HighlightsCarousel({
         <Caption key={asset.id} asset={asset} n={current + 1} />
         {/* 内嵌进 YesNAS 时下面没有那一条：播放和切换的小圆点放在图上右下角 */}
         {EMBEDDED && (
-          <div className="absolute right-5 bottom-5 z-[3] flex items-center gap-3 md:right-8 md:bottom-8">
-            <button
-              type="button"
-              onClick={onPlay}
-              aria-label={tr('播放精选幻灯片（最多 100 张）')}
-              title={tr('播放精选幻灯片（最多 100 张）')}
-              className="grid size-8 place-items-center rounded-full border border-white/20 bg-black/30 text-white opacity-0 backdrop-blur-md transition group-hover:opacity-100 hover:bg-black/50 focus-visible:opacity-100 pointer-coarse:opacity-100"
-            >
-              <Play className="size-3.5 translate-x-px" fill="currentColor" strokeWidth={0} />
-            </button>
-            {count > 1 && (
-              <div className="flex items-center gap-1.5" role="tablist" aria-label={tr('切换精选')}>
-                {list.map((a, i) => (
-                  <button
-                    key={a.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={i === current}
-                    aria-label={tr('第 {v0} 张', { v0: i + 1 })}
-                    onClick={() => setIndex(i)}
-                    className={cx(
-                      'h-1.5 rounded-full transition-all duration-300',
-                      i === current ? 'w-5 bg-white' : 'w-1.5 bg-white/45 hover:bg-white/75',
-                    )}
-                  />
-                ))}
-              </div>
-            )}
-          </div>
+          <BannerControls
+            count={count}
+            current={current}
+            dotsLabel={tr('切换精选')}
+            dotLabel={(i) => tr('第 {v0} 张', { v0: i + 1 })}
+            onPick={setIndex}
+            playLabel={tr('播放精选幻灯片（最多 100 张）')}
+            onPlay={onPlay}
+          />
         )}
       </div>
 
@@ -255,7 +270,9 @@ function Slide({ asset, size, active }: { asset: Asset; size: Size | null; activ
         active ? 'scale-[1.06] duration-[7000ms]' : 'scale-100 duration-0',
       )}
     >
-      <img
+      <SoftImage
+        big
+        blur={asset.blur}
         src={previewUrl(asset)}
         alt=""
         draggable={false}
@@ -279,35 +296,6 @@ function Slide({ asset, size, active }: { asset: Asset; size: Size | null; activ
       />
     </span>
   )
-}
-
-type Size = { w: number; h: number }
-
-// frame 算照片铺满画面时裁哪里，返回 object-position 和推近的中心。
-// 有人脸的：人脸落在画面偏上一点、头顶留出空，所有人脸都在画面里；人脸太多太散、怎么裁都会切到人时返回 null，
-// 这张不放进轮播。没有人脸的（风景）：裁得稍微偏上，天际线、塔尖这些多留一点
-function frame(a: Asset, box: Size): CSSProperties | null {
-  const s = a.subject
-  if (!s || !a.width || !a.height) return { objectPosition: '50% 40%' }
-  const scale = Math.max(box.w / a.width, box.h / a.height)
-  const vw = box.w / (a.width * scale) // 铺满时看得到图片宽度的几成
-  const vh = box.h / (a.height * scale)
-  const top = s.y - s.h * 0.4 // 人脸框从额头开始，往上留出头发
-  const bottom = s.y + s.h
-  if (bottom - top > vh * 0.95 || s.w > vw * 0.95) return null
-  // 画面的上边：人脸中心放在画面 40% 高的地方，再保证头顶和下巴都在画面里
-  let y = s.y + s.h / 2 - vh * 0.4
-  y = Math.min(y, top - 0.02)
-  y = Math.max(y, bottom + 0.02 - vh)
-  y = Math.min(Math.max(y, 0), 1 - vh)
-  let x = s.x + s.w / 2 - vw / 2
-  x = Math.min(Math.max(x, 0), 1 - vw)
-  const px = vw < 1 ? (x / (1 - vw)) * 100 : 50
-  const py = vh < 1 ? (y / (1 - vh)) * 100 : 50
-  // 推近的中心：人脸中心在画面里的位置
-  const fx = ((s.x + s.w / 2 - x) / vw) * 100
-  const fy = ((s.y + s.h / 2 - y) / vh) * 100
-  return { objectPosition: `${px}% ${py}%`, transformOrigin: `${fx}% ${fy}%` }
 }
 
 // useSize 量轮播画面多大（窗口变了跟着变），裁图要用
@@ -345,6 +333,10 @@ function ArrowButton({ side, onClick }: { side: 'left' | 'right'; onClick: () =>
 // Caption 是大图左下角的文字：换张时淡入、略微上移
 function Caption({ asset, n }: { asset: Asset; n: number }) {
   const when = viewerDate(asset)
+  if (EMBEDDED) {
+    const city = asset.geo?.city ? localGeo(asset.geo).city : null
+    return <BannerCaption label={tr('AI 精选')} title={[city, when.day].filter(Boolean).join(' · ')} />
+  }
   const place = placeOf(asset)
   const c = asset.camera
   const camera = c && cameraName(c)
@@ -363,7 +355,7 @@ function Caption({ asset, n }: { asset: Asset; n: number }) {
       <div className="min-w-0">
         <div className="flex items-center gap-2.5 text-body">
           <span className="rounded-full bg-accent px-2.5 py-0.5 text-chip font-semibold text-on-accent">
-            {EMBEDDED ? tr('AI 精选') : `${tr('精选 ·')} ${String(n).padStart(2, '0')}`}
+            {`${tr('精选 ·')} ${String(n).padStart(2, '0')}`}
           </span>
           <span className="text-white/85 tabular-nums">
             {place ? when.day : when.weekday} {when.time}
@@ -373,9 +365,7 @@ function Caption({ asset, n }: { asset: Asset; n: number }) {
           <SharerAvatar asset={asset} className="size-8 text-body ring-2 ring-white/80 md:size-10" />
           <span className="truncate">{place ?? when.day}</span>
         </h2>
-        {/* 内嵌进 YesNAS 时只留一行淡淡的相机型号，不要一排标签 */}
-        {EMBEDDED && camera && <p className="mt-2 truncate text-body text-white/75">{camera}</p>}
-        <div className={cx('mt-3.5 hidden flex-wrap gap-2', !EMBEDDED && 'sm:flex')}>
+        <div className="mt-3.5 hidden flex-wrap gap-2 sm:flex">
           {[camera, lens, exposure].filter(Boolean).map((t) => (
             <span
               key={t as string}
@@ -404,7 +394,10 @@ function placeOf(a: Asset): string | null {
 // remove 把点了「不再精选」的那张拿掉
 const POOL = 40
 let cache: { key: string; list: Asset[] } | null = null
-function useHighlights(filter: Pick<Filter, 'kinds' | 'uploaders'>): [Asset[] | null, (id: string) => void] {
+function useHighlights(
+  filter: Pick<Filter, 'kinds' | 'uploaders'>,
+  who: string,
+): [Asset[] | null, (id: string) => void] {
   const key = JSON.stringify(filter)
   const [state, setState] = useState(() => (cache?.key === key ? cache : null))
   useEffect(() => {
@@ -415,10 +408,14 @@ function useHighlights(filter: Pick<Filter, 'kinds' | 'uploaders'>): [Asset[] | 
     let alive = true
     highlights(filter, POOL)
       .then((list) => {
-        cache = { key, list: shuffle(list) }
+        const first = readNext(who)?.id // 占位时铺的是哪张，就从哪张开始
+        cache = { key, list: shuffle(list).sort((a, b) => Number(b.id === first) - Number(a.id === first)) }
         if (alive) setState(cache)
       })
-      .catch((e) => console.error('读取精选照片失败', e))
+      .catch((e) => {
+        console.error('读取精选照片失败', e)
+        if (alive) setState({ key, list: [] }) // 读不到就不放，别一直占着一块空的；不记进 cache，下次再读
+      })
     return () => {
       alive = false
     }

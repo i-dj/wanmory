@@ -112,7 +112,7 @@ func (s *Service) Middleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !strings.HasPrefix(r.URL.Path, "/api/") || public[r.URL.Path] {
 			if token := currentToken(r); token != "" {
-				if u, _ := s.UserBySession(r.Context(), token); u != nil {
+				if u, _ := s.sessionUser(r, token); u != nil {
 					r = r.WithContext(WithUser(r.Context(), u))
 				}
 			}
@@ -132,7 +132,7 @@ func (s *Service) Middleware(next http.Handler) http.Handler {
 			s.guestOr401(w, r, next, "请先登录")
 			return
 		}
-		u, err := s.UserBySession(r.Context(), token)
+		u, err := s.sessionUser(r, token)
 		if err != nil {
 			httpx.InternalError(w, err)
 			return

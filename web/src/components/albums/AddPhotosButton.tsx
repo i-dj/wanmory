@@ -1,10 +1,13 @@
-import { HardDrive, ImagePlus, Library, type LucideIcon, MonitorUp } from 'lucide-react'
+import { FolderOpen, ImagePlus, Images, Library, type LucideIcon, MonitorUp } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import Popover from '@/components/ui/Popover'
 import { openFilePicker, UPLOAD_ACCEPT } from '@/components/photos/UploadButton'
+import { EMBEDDED, TOOLBAR_BUTTON } from '@/lib/base'
+import { cx } from '@/lib/cx'
 import { t } from '@/i18n'
 
 // AddPhotosButton 是相册里工具栏右边的「添加照片」，样子和相册页的「新建相册」一样（实心主按钮）：弹出两个选择，从图库挑已有的照片，或者从电脑上传新的。
+// 内嵌进 YesNAS 时小一些（TOOLBAR_BUTTON），窄屏上只有图标，不把后面的播放挤出去。
 // 刚建好相册时自动弹出（autoOpen），直接接着加照片。
 export default function AddPhotosButton({
   autoOpen,
@@ -34,23 +37,29 @@ export default function AddPhotosButton({
         open={open}
         onClose={() => setOpen(false)}
         align="end"
-        className="w-72 p-2"
+        className={EMBEDDED ? 'w-72 p-3' : 'w-72 p-2'}
         trigger={
           <button
             type="button"
             onClick={() => setOpen((o) => !o)}
-            className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-transparent bg-fg px-3.5 text-body font-medium whitespace-nowrap text-page transition-colors hover:bg-fg/85 disabled:cursor-not-allowed disabled:opacity-40"
+            className={cx(
+              'inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-transparent bg-fg px-3.5 text-body font-medium whitespace-nowrap text-page transition-colors hover:bg-fg/85 disabled:cursor-not-allowed disabled:opacity-40',
+              TOOLBAR_BUTTON,
+              EMBEDDED && 'max-md:px-2.5',
+            )}
           >
-            <ImagePlus className="size-4" strokeWidth={2} />
-            {t('添加照片')}
+            <ImagePlus className={cx('size-4', EMBEDDED && 'pointer-fine:size-3.5')} strokeWidth={2} />
+            <span className={cx(EMBEDDED && 'max-md:sr-only')}>{t('添加照片')}</span>
           </button>
         }
       >
-        <p className="px-2.5 pt-1 pb-2 text-caption font-semibold text-muted">{t('添加照片到这个相册')}</p>
+        <p className={cx('text-caption text-muted', EMBEDDED ? 'px-3 pt-1 pb-2' : 'px-2.5 pt-1 pb-2 font-semibold')}>
+          {EMBEDDED ? t('添加照片到当前相册') : t('添加照片到这个相册')}
+        </p>
         <Choice
-          icon={Library}
+          icon={EMBEDDED ? Images : Library}
           title={t('从图库添加')}
-          detail={t('挑选已经上传过的照片')}
+          detail={EMBEDDED ? t('选择已上传的照片') : t('挑选已经上传过的照片')}
           onClick={() => {
             setOpen(false)
             onPickFromLibrary()
@@ -58,9 +67,9 @@ export default function AddPhotosButton({
         />
         {onImportFolder ? (
           <Choice
-            icon={HardDrive}
+            icon={FolderOpen}
             title={t('从文件夹导入')}
-            detail={t('选择包含照片和视频的文件夹')}
+            detail={t('导入文件夹中的照片和视频')}
             onClick={() => {
               setOpen(false)
               onImportFolder()
@@ -104,6 +113,22 @@ function Choice({
   detail: string
   onClick: () => void
 }) {
+  // 内嵌时和工具栏上的菜单一样：灰的图标和字，指上去整行亮一点
+  if (EMBEDDED)
+    return (
+      <button
+        type="button"
+        role="menuitem"
+        onClick={onClick}
+        className="mt-1 flex w-full items-center gap-3 rounded-item px-3 py-2.5 text-left text-fg/75 transition-colors hover:bg-fg/[0.05] hover:text-fg focus-visible:bg-fg/[0.05] focus-visible:text-fg focus-visible:outline-none"
+      >
+        <Icon className="size-4 shrink-0" strokeWidth={1.8} />
+        <span className="min-w-0">
+          <span className="block text-body font-medium">{title}</span>
+          <span className="block text-caption text-muted">{detail}</span>
+        </span>
+      </button>
+    )
   return (
     <button
       type="button"

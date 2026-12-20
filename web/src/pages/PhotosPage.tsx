@@ -3,7 +3,9 @@ import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } fro
 import { createPortal } from 'react-dom'
 import AddPhotosButton from '@/components/albums/AddPhotosButton'
 import EmptyState from '@/components/ui/EmptyState'
+import AlbumHead from '@/components/albums/AlbumHead'
 import AlbumHero from '@/components/albums/AlbumHero'
+import { BANNER_ROW } from '@/components/photos/Banner'
 import type { InfoTarget } from '@/components/photos/AssetTile'
 import DatePicker, { type DateRange } from '@/components/photos/DatePicker'
 import DropOverlay from '@/components/photos/DropOverlay'
@@ -15,7 +17,8 @@ import MemoriesStrip from '@/components/photos/MemoriesStrip'
 import PhotoGrid, { type GridHandle, type VisibleRange } from '@/components/photos/PhotoGrid'
 import PhotoInfoCard from '@/components/photos/PhotoInfoCard'
 import PhotoInfoPanel from '@/components/photos/PhotoInfoPanel'
-import PhotoToolbar from '@/components/photos/PhotoToolbar'
+import EmptyPhotos from '@/components/photos/EmptyPhotos'
+import PhotoToolbar, { ViewTools } from '@/components/photos/PhotoToolbar'
 import PhotoViewer from '@/components/photos/PhotoViewer'
 import SelectionActions, { DeleteButton } from '@/components/photos/SelectionActions'
 import SearchBox from '@/components/photos/SearchBox'
@@ -24,7 +27,9 @@ import SelectionCount from '@/components/photos/SelectionCount'
 import Slideshow from '@/components/photos/Slideshow'
 import TimelineScrubber from '@/components/photos/TimelineScrubber'
 import UploadButton from '@/components/photos/UploadButton'
+import PersonHead from '@/components/people/PersonHead'
 import PersonHero from '@/components/people/PersonHero'
+import StarFilter from '@/components/photos/StarFilter'
 import { PlayButton } from '@/components/layout/PageHeader'
 import { Button } from '@/components/ui/Modal'
 import { MenuItem, ToolbarButton } from '@/components/ui/Popover'
@@ -53,8 +58,10 @@ import {
   downloadAssets,
   type Filter,
   highlights,
+  listAssets,
   type MediaKind,
   removeFromAlbum,
+  canManageAlbum,
   isSynced,
   moveFaces,
   type MoveTarget,
@@ -62,15 +69,17 @@ import {
   purgeAssets,
   purgePreview,
   updateAssets,
+  thumbnailUrl,
 } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { unlockAudio } from '@/lib/musicLibrary'
 import { formatCounts } from '@/lib/format'
-import { groupByDay, groupByMonth, type Section } from '@/lib/groups'
+import { groupByDay, groupByMonth, groupByPlace, type Section } from '@/lib/groups'
 import { askConfirm, showAlert, showError } from '@/lib/dialog'
-import { albumAddPath, albumPath, LIBRARY, personPath, type Route, type View } from '@/lib/views'
+import { albumAddPath, albumPath, LIBRARY, personPath, RATED, type Route, type View } from '@/lib/views'
 import { t } from '@/i18n'
-import { EMBEDDED } from '@/lib/base'
+import { EMBEDDED, setHostAvatar } from '@/lib/base'
+import { squareImage } from '@/lib/squareImage'
 import { canImport, importFolder, pickHostFolder } from '@/lib/nasImport'
 
 const BUSY_DELAY = 300 // 批量操作超过这么久（毫秒）才把工具栏按钮变灰
@@ -88,6 +97,7 @@ export default function PhotosPage({
   people,
   onPeopleChanged,
   onCreateAlbum,
+  onEditAlbum,
   albumVersion,
   autoAddTo,
   onAutoAdded,
@@ -102,6 +112,7 @@ export default function PhotosPage({
   people: Person[]
   onPeopleChanged: () => void // 把照片从某个人移出、移到别人后，刷新人物列表
   onCreateAlbum: (assetIds: string[]) => void
+  onEditAlbum: (album: Album) => void // 改相册的名字、智能相册的条件
   albumVersion: number // 改了智能相册的条件后变化，重新加载照片
   autoAddTo: string | null // 刚建好的相册，打开时自动弹出「添加照片」
   onAutoAdded: () => void
@@ -132,6 +143,13 @@ export default function PhotosPage({
   const [kinds, setKindsState] = useState<MediaKind[]>(() => (fromPlaces ? getFootprintFilter().kinds : []))
   // 筛选菜单选的「成员」（谁传的，可以多选；空的是所有人）
   const [uploaders, setUploadersState] = useState<string[]>(() => (fromPlaces ? getFootprintFilter().uploaders : []))
+  // 「星级」页顶上选的几个星级，空的是全部；换到别的分类时清掉
+  const rated = view.path === RATED.path
+  const [stars, setStars] = useState<number[]>([])
+  const baseFilter = useMemo<Filter>(
+    () => (rated && stars.length ? { ...view.filter, ratings: stars } : view.filter),
+    [view.filter, rated, stars],
+  )
   const setKinds = (v: MediaKind[]) => {
     setKindsState(v)
     if (fromPlaces) setFootprintFilter({ kinds: v })
@@ -153,10 +171,11 @@ export default function PhotosPage({
       setKindsState([])
       setUploadersState([])
     }
+    setStars([])
     lastPath.current = view.path
   }, [view.path])
   const filter = useMemo<Filter>(() => {
-    const f: Filter = range.value ? { ...view.filter, from: range.value.from, to: range.value.to } : { ...view.filter }
+    const f: Filter = range.value ? { ...baseFilter, from: range.value.from, to: range.value.to } : { ...baseFilter }
     if (filterable && !picking && kinds.length) f.kinds = kinds
     if (filterable && !picking && uploaders.length) f.uploaders = uploaders
     if (picking) f.notAlbum = picking.id // 给相册挑照片：已经在相册里的不再列出来
@@ -167,7 +186,7 @@ export default function PhotosPage({
       if (sort.dir === 'asc') f.dir = 'asc'
     }
     return f
-  }, [view.filter, range.value, filterable, picking, kinds, uploaders, sorted, sort.by, sort.dir, album])
+  }, [baseFilter, range.value, filterable, picking, kinds, uploaders, sorted, sort.by, sort.dir, album])
 
   // 数据：照片列表、上传、统计
   const timeline = useTimeline(filter)
@@ -206,7 +225,12 @@ export default function PhotosPage({
   const byUploadDay = view.filter.view === 'recent'
   const dated = !grouped || byUploadDay
   // 右边的时间线和照片的排序一致：按添加日期排就按上传的月份，从旧到新排时时间线也倒过来（见下面 months）
-  const showScrubber = dated && !range.value
+  const showScrubber = dated && !range.value && !view.byPlace
+  // 按城市分组的（足迹里点开的地方）：一次全拿下来，不然往下滚加载出来的照片会插进上面已经有的城市里，页面跳来跳去
+  const { hasMore, loadingMore, loadMore } = timeline
+  useEffect(() => {
+    if (view.byPlace && hasMore && !loadingMore) void loadMore(5000)
+  }, [view.byPlace, hasMore, loadingMore, loadMore])
   const viewMenus = !picking && (
     <>
       {sortable && <SortMenu value={sort} options={sortOptions} defaultValue={defaultSort} onChange={saveSort} />}
@@ -214,8 +238,8 @@ export default function PhotosPage({
     </>
   )
   const monthFilter = useMemo<Filter>(
-    () => (sorted ? { ...view.filter, sort: sort.by } : view.filter),
-    [view.filter, sorted, sort.by],
+    () => (sorted ? { ...baseFilter, sort: sort.by } : baseFilter),
+    [baseFilter, sorted, sort.by],
   )
   const version = status.stats?.total ?? 0
   const monthCounts = useMonthCounts(monthFilter, showScrubber && !byUploadDay, version, 'month')
@@ -258,7 +282,7 @@ export default function PhotosPage({
   const uploadAlbum = album && !synced ? album.id : undefined
   // 在「收藏」「几星」「风景」这些分类里上传的，传完标上收藏、星级，归进这个分类，留在这一页里看得到
   const uploadFavorite = route.view.filter.favorite === true
-  const uploadRating = route.view.filter.rating
+  const uploadRating = route.view.filter.rating ?? (stars.length === 1 ? stars[0] : undefined)
   const uploadTag = route.view.filter.tag
   const addFiles = useCallback(
     (files: FileList | File[]) =>
@@ -279,8 +303,18 @@ export default function PhotosPage({
   const setViewerCurrent = useCallback((id: string) => {
     viewerCurrent.current = id
   }, [])
-  const { updateUser, guest } = useCurrentUser() // guest：访客只能浏览，不能选、上传、改
+  const { user, updateUser, guest } = useCurrentUser() // guest：访客只能浏览，不能选、上传、改
   const dragging = useFileDrop(active && !viewing && !guest, addFiles)
+  // 内嵌进 YesNAS 时没有上传按钮，图库和相册空着时说明可以拖进来（按日期、筛选找不到照片时不说）
+  const canDropHere =
+    EMBEDDED &&
+    !guest &&
+    !picking &&
+    !range.value &&
+    !filter.kinds &&
+    !filter.uploaders &&
+    !rated &&
+    (view.path === '/' || !!uploadAlbum)
   const { refresh } = status
   const onChanged = useCallback(
     (asset: Asset) => {
@@ -305,6 +339,7 @@ export default function PhotosPage({
             onClick={async () => {
               close()
               try {
+                if (EMBEDDED) await setHostAvatar(await squareImage(thumbnailUrl(asset)))
                 const { user } = await setAvatar(asset.id)
                 updateUser(user)
                 toast.show(t('头像换好了'))
@@ -425,24 +460,30 @@ export default function PhotosPage({
   // 点了删除：照片先在页面上淡出消失，数据库和磁盘上的文件在后台删（成千上万张时要十几秒，不让人等着）；
   // 后台删失败了再提示，并把列表重新加载回来
   const [leaving, setLeaving] = useState<ReadonlySet<string> | undefined>()
-  const purge = async (ids?: string[]) => {
-    // 来自照片来源、并且能写的文件夹里的照片：问一句要不要连原文件一起删（默认只从相册里去掉，原文件留着）
-    let withOriginals = false
-    try {
-      const p = await purgePreview(ids)
-      if (p.deletable > 0) {
-        withOriginals = await askConfirm(t('同时删除原文件？'), {
-          message:
-            t('其中 {n} 张来自你添加的文件夹。选「同时删除」会把这些原文件从磁盘上删掉，不能恢复；选「只从相册删除」，原文件留在文件夹里。', { n: p.deletable }) +
-            (p.others > 0 ? ' ' + t('还有 {m} 位成员也添加了这个文件夹，他们的相册里这些照片也会找不到原文件。', { m: p.others }) : ''),
-          confirmLabel: t('同时删除'),
-          cancelLabel: t('只从相册删除'),
-          danger: true,
-        })
+  const purge = async (ids?: string[], originals?: boolean) => {
+    // 来自照片来源、并且能写的文件夹里的照片：问一句要不要连原文件一起删（默认只从相册里去掉，原文件留着）。
+    // 内嵌进 YesNAS 时在确认框里用一个复选框问过了（见 DeleteButton），originals 是他的选择
+    let withOriginals = originals ?? false
+    if (originals === undefined)
+      try {
+        const p = await purgePreview(ids)
+        if (p.deletable > 0)
+          withOriginals = await askConfirm(t('同时删除原文件？'), {
+            message:
+              t(
+                '其中 {n} 张来自你添加的文件夹。选「同时删除」会把这些原文件从磁盘上删掉，不能恢复；选「只从相册删除」，原文件留在文件夹里。',
+                { n: p.deletable },
+              ) +
+              (p.others > 0
+                ? ' ' + t('还有 {m} 位成员也添加了这个文件夹，他们的相册里这些照片也会找不到原文件。', { m: p.others })
+                : ''),
+            confirmLabel: t('同时删除'),
+            cancelLabel: t('只从相册删除'),
+            danger: true,
+          })
+      } catch {
+        /* 问不到就只从相册里删，原文件留着 */
       }
-    } catch {
-      /* 问不到就只从相册里删，原文件留着 */
-    }
     const gone = ids ?? timeline.assets.map((a) => a.id)
     setLeaving(new Set(gone))
     await new Promise((r) => window.setTimeout(r, 220))
@@ -494,14 +535,25 @@ export default function PhotosPage({
   // 按日子分组的分类（最近添加、已隐藏、最近删除、回忆）按日子分；按拍摄时间排成一片的（图库、收藏、相册、人物……）按月分，
   // 每个月上面一行「2026年11月」，按排序菜单选的时间分（拍摄、添加、收藏日期）
   const byMonth = !grouped
+  // 足迹里点开的地方按城市分
+  const placeSections = useMemo(
+    () => (view.byPlace ? groupByPlace(timeline.assets) : null),
+    [view.byPlace, timeline.assets],
+  )
+  // 右边的时间线这时写城市：每个城市一段
+  const places = useMemo(
+    () => placeSections?.map((s) => ({ key: s.key, label: s.title ?? '', count: s.assets.length })),
+    [placeSections],
+  )
   const sections: Section[] = useMemo(
     () =>
-      grouped && view.dayOf
+      placeSections ??
+      (grouped && view.dayOf
         ? groupByDay(timeline.assets, view.dayOf)
         : byMonth
           ? groupByMonth(timeline.assets, sort.by)
-          : [{ key: 'all', assets: timeline.assets }],
-    [grouped, byMonth, view.dayOf, timeline.assets, sort.by],
+          : [{ key: 'all', assets: timeline.assets }]),
+    [placeSections, grouped, byMonth, view.dayOf, timeline.assets, sort.by],
   )
   const empty = timeline.loaded && timeline.assets.length === 0
   const total = status.summary ? status.summary.photos + status.summary.videos : timeline.assets.length
@@ -559,7 +611,7 @@ export default function PhotosPage({
   }, [active, albumId])
   const heroKey = albumId && albumCount > 0 ? `${albumId}|${albumCount}|${visit}` : null
   useEffect(() => {
-    if (!albumId || !heroKey) return
+    if (EMBEDDED || !albumId || !heroKey) return
     let stale = false
     albumHero(albumId)
       .then((pick) => !stale && setHero({ album: albumId, pick }))
@@ -574,10 +626,54 @@ export default function PhotosPage({
       ? { ...hero.pick, asset: hero.pick.asset }
       : null
 
+  const onLibrary = view.path === LIBRARY.path && !picking && !range.value
+  // 内嵌进 YesNAS 时相册顶上是小封面、名字和按钮那一行（AlbumHead），不放大横幅
+  const albumHead = EMBEDDED && album && !picking && !range.value ? album : null
+  const personHead = EMBEDDED && !!person && tab === 'photos'
+  const summaryText = status.summary ? pageSubtitle(view, status.summary) : ''
+  const playButton = (
+    <PlayButton
+      label={t('幻灯片播放')}
+      text={EMBEDDED ? t('播放回忆') : undefined}
+      disabled={!canPlay}
+      onClick={playSlideshow}
+    />
+  )
+  const filtered = !!(filter.kinds || filter.uploaders || stars.length) // 用了工具栏上的筛选
+  // 内嵌时这一页本来就是空的（不是筛没了）：日历、排序、显示大小、播放都没用，不放
+  const bare = EMBEDDED && empty && !picking && !filtered && !range.value
+  // 触屏上没法拖，不写
+  const dropHint = (
+    <span className="pointer-coarse:hidden">
+      {t('可拖动照片或文件夹进行上传')}
+      <span className="mt-1 block text-caption">{t('支持 JPG、PNG、HEIC、WebP、MP4、MOV 等')}</span>
+    </span>
+  )
+  const toolMenus = (
+    <>
+      {dated && <DatePicker filter={baseFilter} selected={range.value} onSelect={range.set} />}
+      {viewMenus}
+    </>
+  )
+  const addButton = album && (
+    <AddPhotosButton
+      autoOpen={autoAddTo === album.id}
+      onAutoOpened={onAutoAdded}
+      onPickFromLibrary={() => navigate(albumAddPath(album.id))}
+      onFiles={addFiles}
+      onImportFolder={nasImport ? () => void importFromNas(album) : undefined}
+    />
+  )
+
   return (
     <div
-      // 时间线从固定栏下面开始
-      style={{ '--toolbar-height': `${toolbarHeight + 8}px` } as React.CSSProperties}
+      // 时间线从固定栏下面开始；相册、人物顶上还有头像和按钮那一块，整条再往下挪，不压着按钮
+      style={
+        {
+          '--toolbar-height': `${toolbarHeight + 8}px`,
+          '--head-height': albumHead || personHead ? `${HEAD_HEIGHT}px` : undefined,
+        } as React.CSSProperties
+      }
       // 信息栏开着时网格和工具栏让出右边，按钮不被挡住
       className={cx(infoShown && 'md:pr-90')}
     >
@@ -585,24 +681,32 @@ export default function PhotosPage({
         ref={toolbarRef}
         layout={layout}
         title={picking ? t('添加到「{name}」', { name: picking.name }) : pageTitle(view, range.value)}
-        // 相册名和数量写在横幅上；内嵌进 YesNAS 时图库不写标题（左边菜单亮着「图库」），只留数量
-        empty={filter.view === 'deleted' && total === 0}
-        hideTitle={!!heroPick || (EMBEDDED && view.path === LIBRARY.path && !picking && !range.value)}
-        subtitle={picking ? t('点选或拖框选择照片') : status.summary ? pageSubtitle(view, status.summary) : ''}
+        // 相册名和数量写在横幅上
+        empty={(filter.view === 'deleted' && total === 0) || bare}
+        hideTitle={!!heroPick || !!albumHead}
+        subtitle={picking ? t('点选或拖框选择照片') : albumHead ? '' : summaryText}
         // 人物的照片：标题的位置换成头像、名字、统计和四个标签
         hero={
           person &&
-          tab === 'photos' && (
+          tab === 'photos' &&
+          (personHead ? (
+            <PersonHead
+              person={person}
+              people={people}
+              tab="photos"
+              action={canPlay && playButton}
+              tools={<ViewTools layout={layout} menus={toolMenus} />}
+              navigate={navigate}
+              onChanged={onPeopleChanged}
+            />
+          ) : (
             <PersonHero person={person} tab="photos" navigate={navigate} onChanged={onPeopleChanged} />
-          )
+          ))
         }
-        menus={
-          <>
-            {dated && <DatePicker filter={view.filter} selected={range.value} onSelect={range.set} />}
-            {viewMenus}
-          </>
-        }
+        plain={!!albumHead || personHead}
+        menus={albumHead || personHead ? undefined : toolMenus}
         search={!picking && <SearchBox query={route.search} people={people} navigate={navigate} />}
+        beside={rated && <StarFilter value={stars} onChange={setStars} className="hidden md:flex" />}
         titleAction={
           <>
             {range.value && (
@@ -617,7 +721,8 @@ export default function PhotosPage({
           </>
         }
         tools={
-          showPlay && !selecting && <PlayButton label={t('幻灯片播放')} disabled={!canPlay} onClick={playSlideshow} />
+          // 图库的两张横幅上各有 ▶，这里不再放一个
+          showPlay && !selecting && !albumHead && !personHead && !(EMBEDDED && onLibrary) && playButton
         }
         actions={
           !guest && picking ? (
@@ -627,14 +732,8 @@ export default function PhotosPage({
               onCancel={() => navigate(albumPath(picking.id))}
               onAdd={addPicked}
             />
-          ) : synced ? null : album ? (
-            <AddPhotosButton
-              autoOpen={autoAddTo === album.id}
-              onAutoOpened={onAutoAdded}
-              onPickFromLibrary={() => navigate(albumAddPath(album.id))}
-              onFiles={addFiles}
-              onImportFolder={nasImport ? () => void importFromNas(album) : undefined}
-            />
+          ) : synced || albumHead || personHead ? null : album ? (
+            addButton
           ) : filter.view === 'deleted' ? (
             total > 0 && (
               <DeleteButton
@@ -643,12 +742,13 @@ export default function PhotosPage({
                 permanent
                 label={t('全部永久删除')}
                 disabled={saving}
-                onConfirm={() => purge()}
+                onConfirm={(originals) => purge(undefined, originals)}
               />
             )
-          ) : (
-            // 宽屏上上传在左边菜单顶上，这里只给窄屏留一个
-            <span className="md:hidden">
+          ) : EMBEDDED && (filter.view === 'hidden' || route.back) ? null : (
+            // 宽屏上上传在左边菜单顶上，这里只给窄屏留一个；传上来的照片不会是隐藏的，「已隐藏」里不放。
+            // 内嵌时地点、回忆这些带「返回」的页面也不放，窄屏上标题才有地方
+            <span className="flex items-center gap-2 md:hidden">
               <UploadButton onFiles={addFiles} />
             </span>
           )
@@ -680,7 +780,7 @@ export default function PhotosPage({
             onAddToAlbum={(target) => addTo(target, selectedIds())}
             onCreateAlbum={() => onCreateAlbum(selectedIds())}
             onRemoveFromAlbum={() => removeFromCurrentAlbum(selectedIds())}
-            onPurge={() => purge(selectedIds())}
+            onPurge={(originals) => purge(selectedIds(), originals)}
             person={person}
             people={people}
             onMovePerson={(target) => moveToPerson(selectedIds(), target)}
@@ -690,8 +790,11 @@ export default function PhotosPage({
           />
         </SelectionBar>
       )}
-      {view.path === LIBRARY.path && !picking && !range.value && (
-        <>
+      {/* 手机上顶栏放不下，单独一行 */}
+      {rated && <StarFilter value={stars} onChange={setStars} className="mt-4 flex md:hidden" />}
+      {onLibrary && (
+        // 独立的相册里两块上下排；内嵌进 YesNAS 时并排
+        <div className={cx(EMBEDDED && BANNER_ROW)}>
           <HighlightsCarousel
             filter={{ kinds: filter.kinds, uploaders: filter.uploaders }}
             onOpen={(list, i) => openViewer(list[i], list)}
@@ -703,25 +806,67 @@ export default function PhotosPage({
               )
             }}
           />
-          <MemoriesStrip navigate={navigate} filter={{ kinds: filter.kinds, uploaders: filter.uploaders }} />
-        </>
+          <MemoriesStrip
+            navigate={navigate}
+            filter={{ kinds: filter.kinds, uploaders: filter.uploaders }}
+            onPlay={(memory) => {
+              unlockAudio()
+              const days = { from: memory.from.toISOString(), to: memory.to.toISOString(), dated: true }
+              listAssets({ kinds: filter.kinds, uploaders: filter.uploaders, ...days }, null).then(
+                // 从早到晚放
+                ({ items }) => items.length > 0 && setSlideshow({ only: items.reverse(), start: 0 }),
+                (e) => showError(t('没有读到照片'), e),
+              )
+            }}
+          />
+        </div>
       )}
-      {album && heroPick && (
-        <AlbumHero album={album} pick={heroPick} summary={status.summary ? pageSubtitle(view, status.summary) : ''} />
+      {albumHead && (
+        <AlbumHead album={albumHead} summary={summaryText}>
+          {canPlay && playButton}
+          {!guest && !synced && addButton}
+        </AlbumHead>
       )}
+      {/* 和第一个月份同一行，靠右；没有照片（筛没了）时自己占一行 */}
+      {albumHead && (album!.count > 0 || ordered.length > 0) && (
+        <div className={cx('relative z-32 mt-5.5 -mr-1 flex justify-end', !empty && '-mb-5.5 h-0')}>
+          <ViewTools layout={layout} menus={toolMenus} />
+        </div>
+      )}
+      {album && heroPick && <AlbumHero album={album} pick={heroPick} summary={summaryText} />}
       {view.filter.near && view.path.startsWith('/places/') && (
-        <AreaFootprint key={view.path} box={view.filter.near} city={view.filter.city} navigate={navigate} />
+        <AreaFootprint key={view.path} box={view.filter.near} city={view.filter.city} country={view.filter.country} navigate={navigate} />
       )}
       {timeline.error && <p className="mt-6 text-body text-danger">{timeline.error}</p>}
-      {empty && (
+      {empty && EMBEDDED && !picking && (
+        <EmptyPhotos
+          view={view}
+          range={range.value?.label}
+          filtered={filtered}
+          smart={synced}
+          guest={guest}
+          hint={canDropHere && dropHint}
+          navigate={navigate}
+          onShowAll={() => range.set(null)}
+          onClearFilter={() => {
+            setKinds([])
+            setUploaders([])
+            setStars([])
+          }}
+          onEditRules={album && canManageAlbum(album, user) ? () => onEditAlbum(album) : undefined}
+        />
+      )}
+      {empty && (!EMBEDDED || picking) && (
         <EmptyState
-          icon={range.value ? CalendarX : picking || filter.kinds || filter.uploaders ? SearchX : Images}
+          icon={
+            range.value ? CalendarX : picking || filter.kinds || filter.uploaders || stars.length ? SearchX : Images
+          }
           title={
             range.value
               ? t('{label}没有照片', { label: range.value.label })
               : picking
                 ? t('没有可以添加的照片')
-                : filter.kinds || filter.uploaders
+                : filter.kinds || filter.uploaders || stars.length
                   ? t('没有符合筛选条件的照片')
                   : EMBEDDED || album
                     ? t('还没有照片')
@@ -730,7 +875,7 @@ export default function PhotosPage({
           hint={
             picking && !range.value && !(filter.kinds || filter.uploaders)
               ? t('已经在相册里的不列出来；别人分享给你的照片放不进共享相册，也不列出来。')
-              : undefined
+              : canDropHere && dropHint
           }
         />
       )}
@@ -743,6 +888,7 @@ export default function PhotosPage({
         layout={layout}
         // 人物、相册里拼贴排版，好看的放大；挑照片放进相册时还是整齐的
         mosaic={!picking && !!(view.filter.person || view.filter.album)}
+        collage={!!albumHead && !timeline.hasMore && timeline.assets.length <= COLLAGE_PHOTOS}
         markHidden={view.filter.view !== 'hidden'}
         selected={selection.selected}
         leaving={leaving}
@@ -760,6 +906,16 @@ export default function PhotosPage({
       <div ref={sentinelRef} aria-hidden="true" />
       {timeline.loadingMore && <p className="py-4 text-center text-body text-muted">{t('加载中…')}</p>}
 
+      {places && (
+        <TimelineScrubber
+          months={[]}
+          places={places}
+          visible={visible}
+          loaded={timeline.assets.length}
+          onScrub={scrubTo}
+          onJump={jumpTo}
+        />
+      )}
       {showScrubber && (
         <TimelineScrubber
           months={months}
@@ -782,7 +938,7 @@ export default function PhotosPage({
         />
       )}
       {info && <PhotoInfoCard asset={info.asset} anchor={info.anchor} />}
-      {dragging && <DropOverlay />}
+      {dragging && <DropOverlay unsupported={dragging === 'other'} />}
       {infoShown && infoAsset && (
         // 浮在网格右边；点信息栏里面不取消选择
         <div data-keep-selection className="below-host fixed inset-y-0 right-0 z-36 flex">
@@ -842,7 +998,7 @@ export default function PhotosPage({
                 onAddToAlbum={(target) => addTo(target, [asset.id])}
                 onCreateAlbum={() => onCreateAlbum([asset.id])}
                 onRemoveFromAlbum={() => removeFromCurrentAlbum([asset.id])}
-                onPurge={() => purge([asset.id])}
+                onPurge={(originals) => purge([asset.id], originals)}
                 person={person}
                 people={people}
                 onMovePerson={(target) => moveToPerson([asset.id], target)}
@@ -875,8 +1031,10 @@ function PickActions({
 }) {
   return (
     <div className="flex items-center gap-2">
-      <Button onClick={onCancel}>{t('取消')}</Button>
-      <Button primary disabled={count === 0 || busy} onClick={onAdd}>
+      <Button toolbar onClick={onCancel}>
+        {t('取消')}
+      </Button>
+      <Button primary toolbar disabled={count === 0 || busy} onClick={onAdd}>
         {count > 0 ? t('添加 {count} 项', { count }) : t('添加')}
       </Button>
     </div>
@@ -980,12 +1138,15 @@ function useDismissInfo(shown: boolean, hide: () => void) {
   }, [shown, hide])
 }
 
-// pageTitle 是大标题：选了日期就是那段时间，图库是「全部照片」，其他分类、相册就是名字。
+// pageTitle 是大标题：选了日期就是那段时间，图库是「全部照片」（内嵌进 YesNAS 时和左边菜单一样叫「图库」），其他分类、相册就是名字。
 // 不跟着滚动换成屏幕上照片的日期（看着乱，标题宽度变来变去还像在抖）；现在看到哪天在右边的时间线上
 function pageTitle(view: View, range: DateRange | null): string {
   if (range) return range.label
-  return view.path === LIBRARY.path ? t('全部照片') : view.title
+  return view.path === LIBRARY.path && !EMBEDDED ? t('全部照片') : view.title
 }
+
+const HEAD_HEIGHT = 140 // 相册、人物顶上那一块（AlbumHead、PersonHead）到分割线下面的高度
+const COLLAGE_PHOTOS = 12 // 内嵌进 YesNAS 时，相册里不超过这么多张就拼图，再多用整齐的网格
 
 // pageSubtitle：「34 张照片、1 个视频 · 2.3 GB」，前面加上分类的说明（例如「最近 30 天」）。
 function pageSubtitle(view: View, summary: AssetSummary): string {

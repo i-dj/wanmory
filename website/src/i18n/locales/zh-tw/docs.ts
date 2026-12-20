@@ -259,7 +259,7 @@ docker compose ps        # 確認四個服務均為 running / healthy`,
           '空',
           '已有照片目錄，多個用逗號分隔，預設只讀；路徑後加 `:rw` 為可讀寫，例如 `/volume1/photo,/mnt/usb:rw`。',
         ],
-        ['`WANMORY_REGISTRY`', 'ghcr.io/i-dj', '映象倉庫位址。拉不動 ghcr.io 時換成能訪問的映象源。'],
+        ['`WANMORY_REGISTRY`', 'docker.io/yuzbit', '映象倉庫位址。拉不動 Docker Hub 時換成能訪問的映象源。'],
         ['`WANMORY_VERSION`', 'latest（最新版）', '安裝哪個版本，例如 `0.4.1`。歡迎畫面會顯示要安裝的版本號。'],
       ],
     },
@@ -475,7 +475,7 @@ services:
   # ── 相簿後端：Go 程式，內嵌網頁 ─────────────────────────────────
   # 負責 API、上傳（tus）、任務排程、縮圖、權限；啟動時自動執行資料庫遷移
   server:
-    image: \${WANMORY_REGISTRY:-ghcr.io/i-dj}/wanmory-server:\${WANMORY_VERSION:-latest}
+    image: \${WANMORY_REGISTRY:-docker.io/yuzbit}/wanmory-server:\${WANMORY_VERSION:-latest}
     environment:
       DATABASE_URL: postgres://wanmory:\${WANMORY_DB_PASSWORD:-wanmory}@postgres:5432/wanmory
       WANMORY_ML_URL: http://ml:3003         # 內建 AI 服務位址；遠端 AI 服務在網頁「AI 設定」中設定
@@ -498,7 +498,7 @@ services:
   # ── 區域網路網域廣播（mDNS）──────────────────────────────────────
   # 與 server 同一映像，只執行 mdns 子指令，廣播 wanmory.local（網頁中可修改）
   mdns:
-    image: \${WANMORY_REGISTRY:-ghcr.io/i-dj}/wanmory-server:\${WANMORY_VERSION:-latest}
+    image: \${WANMORY_REGISTRY:-docker.io/yuzbit}/wanmory-server:\${WANMORY_VERSION:-latest}
     command: ["mdns"]
     network_mode: host                       # 必須使用主機網路才能收發區域網路組播
     environment:
@@ -511,7 +511,7 @@ services:
   # ── 內建 AI 服務：FastAPI + ONNX Runtime，僅使用 CPU ─────────────
   # 無狀態，只接收 server 發來的預覽圖並返回人臉、向量、文字；未對映連接埠
   ml:
-    image: \${WANMORY_REGISTRY:-ghcr.io/i-dj}/wanmory-ml:\${WANMORY_VERSION:-latest}
+    image: \${WANMORY_REGISTRY:-docker.io/yuzbit}/wanmory-ml:\${WANMORY_VERSION:-latest}
     volumes:
       - \${WANMORY_MODELS_DIR:-./models}:/models  # 模型檔案持久化，重建容器無需重新下載
     environment:
@@ -542,7 +542,7 @@ volumes:
         ['`WANMORY_PORT`', '8080', '主機對映連接埠，也用於網頁上顯示的連線位址。'],
         ['`WANMORY_TZ`', 'Asia/Shanghai', 'EXIF 中缺少時區資訊時使用的時區。'],
         ['`WANMORY_VERSION`', 'latest', '映像標籤，可固定為具體版本號以控制升級節奏。'],
-        ['`WANMORY_REGISTRY`', 'ghcr.io/i-dj', '映像儲存庫位址。無法存取 ghcr.io 時替換為可用的映像儲存庫。'],
+        ['`WANMORY_REGISTRY`', 'docker.io/yuzbit', '映像儲存庫位址。無法存取 Docker Hub 時替換為可用的映像儲存庫。'],
         ['`WANMORY_DATA_DIR`', './data', '資料目錄：上傳原圖（upload/）與縮圖、預覽圖（thumbs/），掛載到容器 /data。'],
         ['`WANMORY_MODELS_DIR`', './models', 'AI 模型目錄，掛載到 ml 容器 /models。'],
         [

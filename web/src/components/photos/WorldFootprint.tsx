@@ -4,6 +4,7 @@ import { Expand, Minus, Plus } from 'lucide-react'
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import Tooltip from '@/components/ui/Tooltip'
 import { assetThumbUrl } from '@/lib/api'
+import { EMBEDDED } from '@/lib/base'
 import type { CityInfo } from '@/lib/geo'
 import { attachBaseLayer } from '@/lib/mapSource'
 import type { City } from '@/lib/places'
@@ -153,7 +154,10 @@ export default function WorldFootprint({
 
   // 照片钉子：每次缩放完按新的缩放重新聚。地名是一个个查到的，points、infos 会换好几次：不能每次把钉子全拆了重画（会闪），
   // 所以图层和钉子留着，每次只改变了的：没变的钉子原样不动，名字变了的换一下图标，多出来、不见了的加上、拿掉
-  const pins = useRef<{ layer: L.LayerGroup; marks: Map<string, { marker: L.Marker; html: string; pin: PhotoPin }> } | null>(null)
+  const pins = useRef<{
+    layer: L.LayerGroup
+    marks: Map<string, { marker: L.Marker; html: string; pin: PhotoPin }>
+  } | null>(null)
   useEffect(() => {
     if (!map) return
     const layer = L.layerGroup().addTo(map)
@@ -169,9 +173,14 @@ export default function WorldFootprint({
       const cur = pins.current
       if (!cur) return
       const z = map.getZoom()
+      // 显示整个世界时地图基本不能拖：地名不能伸出左右两边，不然看不全（手机上）
+      const view = map.getPixelBounds()
+      const edges: [number, number] | undefined =
+        EMBEDDED && z <= map.getMinZoom() ? [view.min!.x, view.max!.x] : undefined
       const labelled = placeLabels(
         clusterPoints(points, (lat, lon) => map.project([lat, lon], z)).map((pin) => describe(pin, cityOf, infos)),
         (lat, lon) => map.project([lat, lon], z),
+        edges,
       )
       const seen = new Set<string>()
       for (const p of labelled) {
@@ -195,7 +204,7 @@ export default function WorldFootprint({
           zIndexOffset: p.pin.list.length,
         })
         const entry = { marker, html, pin: p.pin }
-        marker.on('click', () => void openPin(entry.pin, online, go.current)).addTo(cur.layer)
+        marker.on('click', () => openPin(entry.pin, online, go.current, map, 64)).addTo(cur.layer)
         cur.marks.set(key, entry)
       }
       for (const [key, e] of cur.marks)
@@ -284,7 +293,12 @@ function describe(pin: PhotoPin, cityOf: Map<Point, City>, infos: Record<string,
 }
 
 // placeLabels：照片多的钉子先挑地名的位置：先试右边，和别的钉子、已经放好的地名重叠就试左边、落点下面，都不行就藏起来
-function placeLabels(pins: Described[], project: (lat: number, lon: number) => { x: number; y: number }): Described[] {
+// edges 是地图左右两边的位置，伸出去的位置不用
+function placeLabels(
+  pins: Described[],
+  project: (lat: number, lon: number) => { x: number; y: number },
+  edges?: [number, number],
+): Described[] {
   const sorted = [...pins].sort((a, b) => b.pin.list.length - a.pin.list.length)
   const at = sorted.map((p) => project(p.pin.lat, p.pin.lon))
   const boxes: Rect[] = at.map(({ x, y }) => [x - S / 2 - 6, y - S - 18, x + S / 2 + 14, y]) // 照片、数字、尖角
@@ -300,7 +314,7 @@ function placeLabels(pins: Described[], project: (lat: number, lon: number) => {
       ['l', [x - S / 2 - 4 - w, top, x - S / 2 - 4, top + 38]],
       ['b', [x - w / 2, y + 2, x + w / 2, y + 40]],
     ]
-    const free = spots.find(([, b]) => !hits(b, i))
+    const free = spots.find(([, b]) => !hits(b, i) && !(edges && (b[0] < edges[0] || b[2] > edges[1])))
     p.side = free ? free[0] : 'hover'
     if (free) boxes.push(free[1])
   })

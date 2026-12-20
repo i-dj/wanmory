@@ -2,7 +2,8 @@
 
 import * as tus from 'tus-js-client'
 import { locale, t } from '@/i18n'
-import { BASE, withBase } from '@/lib/base'
+import { BASE, EMBEDDED, withBase } from '@/lib/base'
+import { reportResponse } from '@/lib/report'
 import { choiceLabel, modelLabel, serverText as translate } from '@/i18n/server'
 
 // serverText：服务器回的错误提示是中文原文，换成当前语言（翻译表里有的话；没有就原样显示）
@@ -30,8 +31,9 @@ export interface Asset {
   hidden_by: string | null // 谁隐藏的：只在他的「已隐藏」里显示
   created_at: string
   has_thumbnail: boolean
+  blur?: string // 20 像素的小图（WebP，base64），缩略图下载好之前先模糊地铺着，见 SoftImage
   beauty: number | null // 好不好看（0–1，CLIP 算的），还没算过是 null
-  subject?: { x: number; y: number; w: number; h: number } // 人脸都在哪个框里（占宽高的比例），只有精选轮播的照片有
+  subject?: { x: number; y: number; w: number; h: number } // 人脸都在哪个框里（占宽高的比例），只有精选轮播、内嵌进 YesNAS 时的照片列表有
   sort_time: string // 时间线上的位置：拍摄时间，没有就用文件修改时间
   favorite: boolean
   favorited_at: string | null // 什么时候收藏的，没收藏是 null
@@ -79,6 +81,7 @@ async function getJSON<T>(url: string): Promise<T> {
   if (!res.ok) {
     // 服务器说了原因（{"error": "..."}）就用它，例如搜索要用的 AI 服务还没准备好
     const data = await res.json().catch(() => null)
+    reportResponse(res, 'GET', url, data?.error)
     throw new Error(serverText(data?.error) ?? `${url}: ${res.status}`)
   }
   return res.json()
@@ -101,12 +104,14 @@ export interface Filter {
   view?: 'recent' | 'hidden' | 'deleted'
   favorite?: boolean
   rating?: number // 1–5
+  ratings?: number[] // 这几个星级都要（「星级」页顶上可以多选）
   album?: string // 只看这个相册里的
   notAlbum?: string // 不要这个相册里已经有的（给相册挑照片时用）
   person?: string // 只看有这个人的
   with?: string // 而且也有这个人的（两个人的合照）
   near?: [number, number, number, number] // 拍摄地点在这个范围里的：最南、最西、最北、最东
   city?: string // 只要足迹里这个城市的（写法见 lib/places.ts 的 citySpec）
+  country?: string // 只要拍在这个国家的（小写国家代码）：足迹里一个图钉跨了几个国家时分开看
   dated?: boolean // 只要文件里记录了拍摄时间的
   q?: string // 按意思搜照片内容（「海边日落」）
   camera?: string // 相机型号
@@ -128,12 +133,14 @@ function filterQuery(f: Filter): string {
   if (f.view) q.set('view', f.view)
   if (f.favorite) q.set('favorite', 'true')
   if (f.rating) q.set('rating', String(f.rating))
+  else if (f.ratings?.length) q.set('rating', f.ratings.join(','))
   if (f.album) q.set('album', f.album)
   if (f.notAlbum) q.set('not_album', f.notAlbum)
   if (f.person) q.set('person', f.person)
   if (f.with) q.set('with', f.with)
   if (f.near) q.set('near', f.near.join(','))
   if (f.city) q.set('city', f.city)
+  if (f.country) q.set('country', f.country)
   if (f.dated) q.set('dated', 'true')
   if (f.q) q.set('q', f.q)
   if (f.camera) q.set('camera', f.camera)
@@ -150,9 +157,10 @@ function filterQuery(f: Filter): string {
   return q.toString()
 }
 
+// 内嵌进 YesNAS 时带上人脸在哪（subjects）：网格是正方形的，裁的时候对准人脸
 export const listAssets = (filter: Filter, cursor: string | null, limit = 200) =>
   getJSON<AssetPage>(
-    `${BASE}/api/assets?limit=${limit}&${filterQuery(filter)}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`,
+    `${BASE}/api/assets?limit=${limit}${EMBEDDED ? '&subjects=1' : ''}&${filterQuery(filter)}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`,
   )
 
 // AssetSummary 是一个分类的概要：多少张照片、多少个视频、最早和最晚的拍摄时间。
@@ -174,6 +182,7 @@ export type Point = [
   kind: 0 | 1 | 2,
   place: string | null,
   uploader: string | null,
+  country: string | null, // 拍在哪个国家：小写国家代码（cn），还没查到是 null
 ]
 
 // assetPoints 是所有带地点的照片和视频，按时间排。
@@ -354,10 +363,10 @@ export function startUpload(
       sentAll = total > 0 && sent >= total
       onProgress(total > 0 ? sent / total : 0)
     },
-    // 服务器明确拒绝（4xx，例如格式不支持）就不重试；网络错误和 5xx 才重试
+    // 服务器明确拒绝（4xx，例如格式不支持）、没有可用空间（507）就不重试；网络错误和别的 5xx 才重试
     onShouldRetry: (err) => {
       const status = err.originalResponse?.getStatus() ?? 0
-      return status === 0 || status >= 500 || status === 409 || status === 423
+      return status === 0 || (status >= 500 && status !== 507) || status === 409 || status === 423
     },
     onSuccess: ({ lastResponse }) => {
       finish()
@@ -370,10 +379,10 @@ export function startUpload(
       finish()
       const res = (err as tus.DetailedError).originalResponse
       const status = res?.getStatus() ?? 0
-      if (status >= 400 && status < 500) {
-        // tusd 的错误内容是 "ERR_CODE: 说明"，只留说明
-        const body = res!.getBody().trim()
-        onDone({ error: body.slice(body.indexOf(': ') + 2) || `HTTP ${status}` })
+      // tusd 的错误内容是 "ERR_CODE: 说明"，只留说明
+      const why = /^ERR_\w+: ([\s\S]+)$/.exec(res?.getBody()?.trim() ?? '')?.[1]
+      if (why || (status >= 400 && status < 500)) {
+        onDone({ error: why ?? `HTTP ${status}`, retryable: status >= 500 })
       } else {
         onDone({
           error: status ? t('服务器错误（HTTP {status}）', { status }) : t('网络错误，已多次重试仍失败'),
@@ -384,9 +393,10 @@ export function startUpload(
   })
 
   // 浏览器里记着这个文件上次没传完，就接着传。只接着传本页面地址下的：
-  // 记录里的上传地址如果是别的地址（例如开发时曾指到 8080），浏览器发不过去，会一直卡住，不如重新传
+  // 记录里的上传地址如果是别的地址（例如开发时曾指到 8080，或者少了内嵌时的路径前缀），浏览器发不过去，会一直卡住，不如重新传
   const ready = upload.findPreviousUploads().then((previous) => {
-    const same = previous.find((p) => p.uploadUrl && new URL(p.uploadUrl, location.href).origin === location.origin)
+    const here = location.origin + withBase('/api/uploads/')
+    const same = previous.find((p) => p.uploadUrl && new URL(p.uploadUrl, location.href).href.startsWith(here))
     if (same) upload.resumeFromPreviousUpload(same)
   })
   ready.then(() => {
@@ -461,9 +471,13 @@ async function send<T>(method: string, url: string, body?: unknown): Promise<T> 
   try {
     data = text ? JSON.parse(text) : undefined
   } catch {
+    reportResponse(res, method, url, undefined)
     throw new Error(res.ok ? t('服务器回答的格式不对') : `HTTP ${res.status}`)
   }
-  if (!res.ok) throw new Error(serverText(data?.error) ?? `HTTP ${res.status}`)
+  if (!res.ok) {
+    reportResponse(res, method, url, data?.error)
+    throw new Error(serverText(data?.error) ?? `HTTP ${res.status}`)
+  }
   return data as T
 }
 
@@ -605,6 +619,7 @@ export interface PhotoSource {
   last_scan_at: string | null
   last_error: string
   photos: number
+  auto: boolean // 自动登记的「照片」文件夹，不能移除
 }
 export const listSources = () => getJSON<PhotoSource[]>(withBase('/api/sources'))
 export const addSource = (path: string) => send<PhotoSource>('POST', withBase('/api/sources'), { path })
@@ -698,6 +713,15 @@ const regionNames = (() => {
   }
 })()
 
+// countryName 是国家代码（cn）在界面语言里的名字，不认识的返回代码本身
+export function countryName(code: string): string {
+  try {
+    return regionNames?.of(code.toUpperCase()) ?? code
+  } catch {
+    return code
+  }
+}
+
 // localGeo 把地名换成界面的语言：中文界面用中文名；其他语言城市、省州用英文写法（以前查的还没补上英文时先用中文），
 // 国家按国家代码用浏览器里这种语言的国家名
 export function localGeo(g: GeoPlace): { city: string; state?: string; country?: string } {
@@ -779,7 +803,7 @@ export const purgePreview = (ids?: string[]) =>
 
 // downloadAssets 下载选中照片的原始文件：一张直接下载，多张由服务器打包成 zip
 export const downloadAssets = (ids: string[]) =>
-  submitDownload({ ids: ids.join(','), name: t('Wanmory {n} 项', { n: ids.length }) })
+  submitDownload({ ids: ids.join(','), name: EMBEDDED ? `${t('照片')} ${t('{n} 项', { n: ids.length })}` : t('Wanmory {n} 项', { n: ids.length }) })
 
 // downloadAlbum 把整个相册打包成 zip 下载，压缩包用相册的名字
 export const downloadAlbum = (album: Album) => submitDownload({ album: album.id, name: album.name })
@@ -828,6 +852,7 @@ export interface Album {
   auto_sync: boolean
   count: number
   cover: string | null // 封面照片的 ID，相册还空着时为空
+  cover_blur?: string // 封面的占位小图，和照片的 blur 一样
   cover_set: boolean // 封面是用户选的（不是默认的最新一张）
   created_at: string
 }
@@ -942,6 +967,7 @@ export interface PersonProfile {
 export interface FaceStatus {
   ai: string // AI 服务地址
   healthy: boolean // 现在连得上
+  off?: boolean // 关掉了：排着的先不做
   model: string
   pending: number // 还在排队的照片
   failed: number
@@ -980,7 +1006,7 @@ export const moveFaces = (from: string, assetIds: string[], target: MoveTarget) 
 // ---- AI 服务（设置页），见 server/internal/ai/admin.go ----
 
 export type AIDevice = 'auto' | 'gpu' | 'cpu'
-export type AITier = 'quality' | 'balanced' | 'lite'
+export type AITier = 'quality' | 'balanced' | 'lite' | 'multilingual'
 export interface AIModel {
   id: string
   kind: 'face' | 'clip'
@@ -1094,6 +1120,7 @@ export interface UpdateStatus {
   latest?: Release
   releases: Release[]
   update_available: boolean
+  required?: boolean // 发布中心要求必须升级（现在的版本有严重问题）
   checked_at?: string
   error?: string
 }

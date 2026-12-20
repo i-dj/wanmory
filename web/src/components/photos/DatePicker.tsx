@@ -1,7 +1,8 @@
-import { CalendarDays } from 'lucide-react'
+import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react'
 import { useContext, useEffect, useRef, useState } from 'react'
 import { useDismiss } from '@/hooks/useDismiss'
 import { assetDates, type DateCount, type DateUnit, type Filter } from '@/lib/api'
+import { EMBEDDED, TOOLBAR_ICON } from '@/lib/base'
 import { cx } from '@/lib/cx'
 import Tooltip from '@/components/ui/Tooltip'
 import Segmented from '@/components/ui/Segmented'
@@ -99,7 +100,7 @@ export default function DatePicker({
   }
 
   return (
-    <div ref={ref} className="relative">
+    <div ref={ref} className={align === 'group' ? undefined : 'relative'}>
       <Tooltip label={open ? null : t('按日期查看')}>
         <button
           type="button"
@@ -112,6 +113,7 @@ export default function DatePicker({
           aria-expanded={open}
           className={cx(
             'flex size-7 items-center justify-center rounded-full text-muted transition-colors hover:bg-fg/[0.06] hover:text-fg',
+            TOOLBAR_ICON,
             open && 'bg-fg/[0.07] text-fg',
           )}
         >
@@ -122,8 +124,10 @@ export default function DatePicker({
       {open && (
         <div
           className={cx(
-            'popover-card glass-menu absolute top-full z-40 mt-2 w-75 rounded-panel p-3',
-            align === 'end' ? 'right-0' : 'left-0', // 日历在工具栏右边时往左展开
+            'popover-card glass-menu absolute top-full z-40 mt-2 rounded-panel p-3',
+            // 手机上日历比按钮左边剩下的地方宽，左右撑满窗口
+            EMBEDDED ? 'w-86 max-sm:fixed max-sm:inset-x-4 max-sm:top-auto max-sm:w-auto' : 'w-75',
+            align === 'end' || align === 'group' ? 'right-0' : 'left-0', // 日历在工具栏右边时往左展开
           )}
         >
           <Segmented
@@ -306,6 +310,21 @@ function DayGrid({
 }
 
 function Pager({ label, onPrev, onNext }: { label: string; onPrev?: () => void; onNext?: () => void }) {
+  if (EMBEDDED) {
+    const arrow =
+      'flex size-8 items-center justify-center rounded-item text-muted transition-colors hover:bg-fg/[0.06] hover:text-fg disabled:pointer-events-none disabled:opacity-40'
+    return (
+      <div className="mb-3 flex items-center justify-between">
+        <button type="button" className={arrow} onClick={onPrev} disabled={!onPrev} aria-label={t('上一页')}>
+          <ChevronLeft className="size-4" strokeWidth={1.8} />
+        </button>
+        <span className="text-heading font-semibold">{label}</span>
+        <button type="button" className={arrow} onClick={onNext} disabled={!onNext} aria-label={t('下一页')}>
+          <ChevronRight className="size-4" strokeWidth={1.8} />
+        </button>
+      </div>
+    )
+  }
   const button =
     'rounded-control px-2 py-0.5 text-heading text-muted hover:bg-line/60 hover:text-fg disabled:opacity-30 disabled:hover:bg-transparent'
   return (
@@ -322,7 +341,7 @@ function Pager({ label, onPrev, onNext }: { label: string; onPrev?: () => void; 
 }
 
 // Cell 是日历里的一格：上面是日期，下面是这段时间有多少张，数量放在一个小圆角胶囊里，和日期分开。
-// 没有照片的格子点不了。
+// 没有照片的格子点不了。内嵌时数量只是日期下面的灰字，选中的那格亮一点，和菜单里选中的行一样。
 function Cell({
   label,
   count,
@@ -336,6 +355,26 @@ function Cell({
   onClick: () => void
   compact?: boolean // 日视图格子小
 }) {
+  if (EMBEDDED)
+    return (
+      <button
+        type="button"
+        onClick={onClick}
+        disabled={count === 0}
+        className={cx(
+          'flex flex-col items-center rounded-item tabular-nums transition-colors',
+          compact ? 'gap-0.5 py-1' : 'gap-1.5 py-3',
+          active ? 'bg-fg/[0.08]' : 'hover:bg-fg/[0.05] disabled:pointer-events-none disabled:opacity-35',
+        )}
+      >
+        <span className={cx('text-body leading-tight', active && 'font-medium')}>{label}</span>
+        <span
+          className={cx('leading-tight text-muted', compact ? 'text-micro' : 'text-caption', !count && 'invisible')}
+        >
+          {count}
+        </span>
+      </button>
+    )
   return (
     <button
       type="button"

@@ -12,14 +12,19 @@ import AISettings from '@/components/settings/AISettings'
 import PerformanceSettings from '@/components/settings/PerformanceSettings'
 import StorageSettings from '@/components/settings/StorageSettings'
 import SystemUpdate from '@/components/settings/SystemUpdate'
+import FeedbackCard from '@/components/settings/FeedbackCard'
 import SSOSettings from '@/components/settings/SSOSettings'
-import SourcesCard from '@/components/settings/SourcesCard'
 import { useCurrentUser } from '@/lib/session'
 import { askConfirm } from '@/lib/dialog'
 import { cx } from '@/lib/cx'
+import SourcesCard from '@/components/settings/SourcesCard'
 import SettingsCard from '@/components/settings/SettingsCard'
 import { AccessAddressDialog, AccessLinks } from '@/components/settings/AccessAddress'
+import { EMBEDDED } from '@/lib/base'
 import { t } from '@/i18n'
+
+// 内嵌进 YesNAS 时不显示的设置：网络归 YesNAS 管；照片都存进各人自己的「照片」文件夹，没有上传目录
+const NOT_EMBEDDED = /^net\.|^storage\.upload_dir$/
 
 export default function SettingsPage() {
   const { user } = useCurrentUser()
@@ -80,7 +85,8 @@ export default function SettingsPage() {
       {/* 顶上一栏不放搜索，正中写「系统设置」；下面的卡片在内容区居中 */}
       <PageHeader title={t('系统设置')} hideTitle center={<HeaderTitle>{t('系统设置')}</HeaderTitle>} />
       <div className="mx-auto mt-8 max-w-[960px] space-y-6 pb-12">
-        <AccountSettings />
+        {/* 内嵌进 YesNAS 时，成员、登录、域名、磁盘、更新都由 YesNAS 管，这里不再重复 */}
+        {!EMBEDDED && <AccountSettings />}
         <SourcesCard />
 
         <AISettings />
@@ -88,7 +94,7 @@ export default function SettingsPage() {
 
         {/* 服务器上的设置（上传目录、访客浏览、在线地图……）每项单独一块：标题、说明，底栏左边是现在的值，右边按钮 */}
         {error && <p className="rounded-lg bg-danger/10 px-3 py-2 text-body text-danger">{error}</p>}
-        {items?.map((item) => (
+        {items?.filter((item) => !(EMBEDDED && NOT_EMBEDDED.test(item.key))).map((item) => (
           <SettingsCard
             key={item.key}
             title={item.label}
@@ -113,9 +119,10 @@ export default function SettingsPage() {
             }
           />
         ))}
-        {user.is_admin && <SSOSettings />}
-        <StorageSettings />
-        <SystemUpdate />
+        {user.is_admin && !EMBEDDED && <SSOSettings />}
+        {!EMBEDDED && <StorageSettings />}
+        {!EMBEDDED && <SystemUpdate />}
+        <FeedbackCard />
       </div>
 
       {editing?.kind === 'path' && (

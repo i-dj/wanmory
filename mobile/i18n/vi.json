@@ -62,5 +62,8 @@
   "暂停": "Tạm dừng",
   "同步暂停": "Đồng bộ tạm dừng",
   "{n} 项已在万象": "{n} mục trong Wanmory",
-  "已同步 {done} / {total}": "Đã đồng bộ {done} / {total}"
+  "已同步 {done} / {total}": "Đã đồng bộ {done} / {total}",
+  "备份名称": "Tên bản sao lưu",
+  "照片会存到服务器上这个名字的文件夹和相册里；几部手机各起一个名字，就分开放": "Ảnh được lưu trên máy chủ trong một thư mục và một album có tên này. Hãy đặt tên riêng cho từng điện thoại để lưu tách biệt",
+  "例如：我的手机备份": "Ví dụ: Sao lưu điện thoại của tôi"
 }

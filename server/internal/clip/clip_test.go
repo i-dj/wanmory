@@ -13,10 +13,11 @@ func unit(dim, i int) []float32 {
 }
 
 // labelsAndFirst 是每个描述一个方向的向量，和每一类第一个描述的下标
-func labelsAndFirst() ([][]float32, map[string]int) {
-	n := len(background)
-	for _, c := range categories {
-		n += len(c.Prompts)
+func labelsAndFirst(model string) ([][]float32, [][]string, map[string]int) {
+	each, plain := prompts(model)
+	n := len(plain)
+	for _, p := range each {
+		n += len(p)
 	}
 	labels := make([][]float32, n)
 	for i := range labels {
@@ -24,18 +25,24 @@ func labelsAndFirst() ([][]float32, map[string]int) {
 	}
 	first := map[string]int{}
 	i := 0
-	for _, c := range categories {
+	for k, c := range categories {
 		first[c.Key] = i
-		i += len(c.Prompts)
+		i += len(each[k])
 	}
-	return labels, first
+	return labels, each, first
 }
 
 func TestDecide(t *testing.T) {
-	labels, first := labelsAndFirst()
+	for model := range dims {
+		t.Run(model, func(t *testing.T) { testDecide(t, model) })
+	}
+}
+
+func testDecide(t *testing.T, model string) {
+	labels, each, first := labelsAndFirst(model)
 	n := len(labels)
 	tag := func(key, ocr string) []string {
-		return decide(probabilities(unit(n, first[key]), labels), ocr)
+		return decide(probabilities(unit(n, first[key]), labels, each), ocr)
 	}
 	for _, key := range []string{"screenshot", "food", "pet", "scenery"} {
 		if got := tag(key, ""); !slices.Equal(got, []string{key}) {
@@ -52,8 +59,22 @@ func TestDecide(t *testing.T) {
 	if got := tag("document", "过户登记价格确认书 买方 卖方 车辆识别代号 成交价格 本人确认以上信息真实有效"); !slices.Equal(got, []string{"document"}) {
 		t.Errorf("认出很多字应该算文档，得到 %v", got)
 	}
-	if got := decide(probabilities(unit(n, n-1), labels), ""); len(got) != 0 {
+	if got := decide(probabilities(unit(n, n-1), labels, each), ""); len(got) != 0 {
 		t.Errorf("普通照片不该有分类，得到 %v", got)
+	}
+}
+
+// 多语言的模型中英文描述都用，别的只用中文（它们的分类不用重算）
+func TestPrompts(t *testing.T) {
+	zh, plain := prompts("chinese-clip-vit-l-14")
+	both, all := prompts(multilingualModel)
+	for k, c := range categories {
+		if len(zh[k]) != len(c.Prompts) || len(c.English) != len(c.Prompts) || len(both[k]) != 2*len(c.Prompts) {
+			t.Error(c.Key, len(zh[k]), len(both[k]))
+		}
+	}
+	if len(plain) != len(background) || len(all) != 2*len(background) {
+		t.Error(len(plain), len(all))
 	}
 }
 

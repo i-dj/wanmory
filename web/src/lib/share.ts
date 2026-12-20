@@ -69,7 +69,7 @@ export async function shareAssets(assets: Asset[], onDownload: () => void) {
     if (err.name === 'AbortError') return // 用户关了分享面板
     if (err.name !== 'NotAllowedError') return showError(t('没有分享成功'), e)
     // 文件取得久了，浏览器认为不是用户刚点的，要再点一下
-    if (!(await askConfirm(t('附件已准备好'), { confirmLabel: t('分享') }))) return
+    if (!(await askConfirm(t('附件已准备好'), { confirmLabel: t('分享'), here: true }))) return
     await share().catch((e2: DOMException) => e2.name !== 'AbortError' && showError(t('没有分享成功'), e2))
   }
 }

@@ -1,7 +1,7 @@
 import { Download, Ellipsis, ImageIcon, Lock, Pencil, Settings2, Trash2, Users } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { MenuItem } from '@/components/ui/Popover'
+import { MenuItem, menuPad } from '@/components/ui/Popover'
 import Tooltip from '@/components/ui/Tooltip'
 import { useAnchorPosition } from '@/hooks/useAnchorPosition'
 import { type Album, canManageAlbum, downloadAlbum } from '@/lib/api'
@@ -44,7 +44,7 @@ export default function AlbumMenu({
   const position = contextAt
     ? {
         left: Math.min(contextAt.x, window.innerWidth - 240),
-        top: Math.min(contextAt.y, window.innerHeight - 220),
+        top: Math.min(contextAt.y, window.innerHeight - 250),
         minWidth: 224,
       }
     : anchored
@@ -94,7 +94,12 @@ export default function AlbumMenu({
       {shown &&
         position &&
         createPortal(
-          <div ref={menu} role="menu" style={position} className="popover-card glass-menu fixed z-40 rounded-panel p-1">
+          <div
+            ref={menu}
+            role="menu"
+            style={position}
+            className={cx('popover-card glass-menu fixed z-40 rounded-panel', menuPad)}
+          >
             {onChangeCover && (
               <MenuItem
                 icon={ImageIcon}

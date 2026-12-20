@@ -11,6 +11,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log"
 	"math"
 	"net/http"
 	"path"
@@ -49,6 +50,8 @@ type Settings struct {
 	Workers    int    `json:"workers"`     // 同时处理几个任务，0 是自动
 	Delay      int    `json:"delay"`       // 照片传完后再等几分钟才开始 AI（0 是 30 秒）：一批接一批地传时，AI 不会在两批之间插进来
 	Paused     bool   `json:"paused"`      // 手动暂停 AI 识别（右上角任务面板里的暂停按钮），再点继续才接着做
+	FacesOff   bool   `json:"faces_off"`   // 不识别人脸；排着的任务留在队列里，打开后接着做。和下面一项都是 YesNAS 的设置里开关的
+	LookOff    bool   `json:"look_off"`    // 不识别图片内容和图里的文字
 }
 
 // Delays 是「传完后再等多久」能选的分钟数（0 是默认的 30 秒）
@@ -57,6 +60,8 @@ var Delays = []int{0, 5, 15, 30, 60, 120, 240}
 var defaults = Settings{Schedule: "idle", NightStart: 1, NightEnd: 7}
 
 type Service struct {
+	Faces func(context.Context) (FaceWork, error) // 人脸识别的进度，可以不给
+
 	store       *settings.Store
 	cpus        int
 	memory      int64
@@ -242,6 +247,13 @@ func (s *Service) AllowAI() bool {
 	return ok
 }
 
+// Off：人脸、图片内容（和图里的文字）是不是关掉了
+func (s *Service) Off() (faces, look bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.cur.FacesOff, s.cur.LookOff
+}
+
 func (s *Service) aiState() (bool, string) {
 	s.mu.RLock()
 	cur := s.cur
@@ -251,7 +263,7 @@ func (s *Service) aiState() (bool, string) {
 			return false, reason
 		}
 	}
-	if cur.Paused {
+	if cur.Paused || cur.FacesOff && cur.LookOff {
 		return false, "已手动暂停"
 	}
 	if cur.Schedule == "always" {
@@ -319,13 +331,29 @@ func (s *Service) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/perf", s.put)
 }
 
+// FaceWork 是人脸识别做完几张、还剩几张、最近每分钟做几张（算不准时是 0）。YesNAS 的设置里显示；没有这一项的旧版相册，YesNAS 就不显示人脸的开关
+type FaceWork struct {
+	Done int     `json:"done"`
+	Left int     `json:"left"`
+	Pace float64 `json:"pace"`
+}
+
 func (s *Service) get(w http.ResponseWriter, r *http.Request) {
+	var faces *FaceWork
+	if s.Faces != nil {
+		if f, err := s.Faces(r.Context()); err != nil {
+			log.Printf("perf: cannot count faces: %v", err)
+		} else {
+			faces = &f
+		}
+	}
 	s.mu.RLock()
 	cur := s.cur
 	s.mu.RUnlock()
 	ok, reason := s.aiState()
 	httpx.JSON(w, http.StatusOK, map[string]any{
 		"settings":     cur,
+		"faces":        faces,
 		"workers":      s.Workers(),
 		"workers_auto": s.auto,
 		"workers_max":  s.MaxWorkers(),
@@ -348,6 +376,8 @@ func (s *Service) put(w http.ResponseWriter, r *http.Request) {
 		Workers    *int    `json:"workers"`
 		Delay      *int    `json:"delay"`
 		Paused     *bool   `json:"paused"`
+		FacesOff   *bool   `json:"faces_off"`
+		LookOff    *bool   `json:"look_off"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<10)).Decode(&req); err != nil {
 		httpx.Error(w, http.StatusBadRequest, "请求格式不对")
@@ -385,6 +415,12 @@ func (s *Service) put(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.Paused != nil {
 		next.Paused = *req.Paused
+	}
+	if req.FacesOff != nil {
+		next.FacesOff = *req.FacesOff
+	}
+	if req.LookOff != nil {
+		next.LookOff = *req.LookOff
 	}
 	if req.Delay != nil {
 		if !slices.Contains(Delays, *req.Delay) {

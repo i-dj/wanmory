@@ -282,8 +282,8 @@ docker compose ps        # verifica che tutti e quattro i servizi siano running 
         ],
         [
           '`WANMORY_REGISTRY`',
-          'ghcr.io/i-dj',
-          'Registro delle immagini. Sostituiscilo con un mirror raggiungibile se ghcr.io è lento o bloccato.',
+          'docker.io/yuzbit',
+          'Registro delle immagini. Sostituiscilo con un mirror raggiungibile se Docker Hub è lento o bloccato.',
         ],
         [
           '`WANMORY_VERSION`',
@@ -504,7 +504,7 @@ services:
   # ── Backend: programma Go con l'app web incorporata ──────────────
   # Gestisce API, caricamenti (tus), pianificazione dei lavori, miniature e permessi; migra il database all'avvio
   server:
-    image: \${WANMORY_REGISTRY:-ghcr.io/i-dj}/wanmory-server:\${WANMORY_VERSION:-latest}
+    image: \${WANMORY_REGISTRY:-docker.io/yuzbit}/wanmory-server:\${WANMORY_VERSION:-latest}
     environment:
       DATABASE_URL: postgres://wanmory:\${WANMORY_DB_PASSWORD:-wanmory}@postgres:5432/wanmory
       WANMORY_ML_URL: http://ml:3003         # indirizzo del servizio IA integrato; uno remoto si imposta in «Impostazioni IA»
@@ -527,7 +527,7 @@ services:
   # ── Annuncio del dominio locale (mDNS) ───────────────────────────
   # Stessa immagine di server, esegue solo il sottocomando mdns; annuncia wanmory.local (modificabile nell'app web)
   mdns:
-    image: \${WANMORY_REGISTRY:-ghcr.io/i-dj}/wanmory-server:\${WANMORY_VERSION:-latest}
+    image: \${WANMORY_REGISTRY:-docker.io/yuzbit}/wanmory-server:\${WANMORY_VERSION:-latest}
     command: ["mdns"]
     network_mode: host                       # serve la rete dell'host per inviare e ricevere multicast in rete locale
     environment:
@@ -540,7 +540,7 @@ services:
   # ── Servizio IA integrato: FastAPI + ONNX Runtime, solo CPU ──────
   # Senza stato; riceve le anteprime da server e restituisce volti, vettori e testo; nessuna porta pubblicata
   ml:
-    image: \${WANMORY_REGISTRY:-ghcr.io/i-dj}/wanmory-ml:\${WANMORY_VERSION:-latest}
+    image: \${WANMORY_REGISTRY:-docker.io/yuzbit}/wanmory-ml:\${WANMORY_VERSION:-latest}
     volumes:
       - \${WANMORY_MODELS_DIR:-./models}:/models  # conserva i modelli: ricreare il container non li riscarica
     environment:
@@ -577,8 +577,8 @@ volumes:
         ],
         [
           '`WANMORY_REGISTRY`',
-          'ghcr.io/i-dj',
-          'Registro delle immagini. Sostituiscilo con uno raggiungibile se ghcr.io non lo è.',
+          'docker.io/yuzbit',
+          'Registro delle immagini. Sostituiscilo con uno raggiungibile se Docker Hub non lo è.',
         ],
         [
           '`WANMORY_DATA_DIR`',

@@ -130,6 +130,9 @@ export default function SystemUpdate() {
               </span>
             )}
           </div>
+          {update.required && (
+            <p className="mt-1 text-body text-danger">{t('必须升级：现在的版本有严重问题，请尽快更新')}</p>
+          )}
           <div className="mt-3 space-y-4">
             {(showAll ? update.releases : update.releases.slice(0, SHOWN)).map((r) => (
               <ReleaseNotes key={r.version} release={r} />

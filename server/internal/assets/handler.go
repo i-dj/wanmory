@@ -110,6 +110,13 @@ func (s *Service) list(w http.ResponseWriter, r *http.Request) {
 		storeError(w, err)
 		return
 	}
+	// 带 subjects=1 时填上人脸在哪（「那年今天」的封面按它裁图）
+	if r.URL.Query().Get("subjects") == "1" {
+		if err := s.store.fillSubjects(r.Context(), list); err != nil {
+			httpx.InternalError(w, err)
+			return
+		}
+	}
 	resp := map[string]any{"items": list, "next_cursor": nil, "server_time": now.Add(-changeOverlap)}
 	if next != nil {
 		resp["next_cursor"] = next.Encode()

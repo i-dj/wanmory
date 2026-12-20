@@ -86,9 +86,10 @@ func (c *Client) lookup(ctx context.Context, lat, lon float64, lang string) (*Pl
 	}
 	place := placeOf(p)
 	place.CountryCode = strings.ToLower(p.Address["country_code"])
-	// 中国的数据里区常常写在 city 上（「宝安区」「Bao'an District」），粗一级再问一次，能拿到上面的市（「深圳市」）
+	// 中国的数据里区、街道、镇常常写在 city 上（「宝安区」「Bao'an District」），粗一些再问一次，能拿到上面的市（「深圳市」）。
+	// 要粗到 7：8 还常常是区（广州的「越秀区」在 8 也还是「越秀区」，7 才是「广州市」）
 	if isDistrict(place.City) && place.CountryCode == "cn" {
-		if up, err := c.reverse(ctx, lat, lon, 8, lang); err == nil && up != nil {
+		if up, err := c.reverse(ctx, lat, lon, 7, lang); err == nil && up != nil {
 			if city := first(up.Address["city"]); city != "" && !isDistrict(city) {
 				place.City = city
 			}
@@ -100,11 +101,17 @@ func (c *Client) lookup(ctx context.Context, lat, lon float64, lang string) (*Pl
 	return place, nil
 }
 
+// isDistrict：比市小的一级（区、街道、镇、乡），要往上找到市
 func isDistrict(s string) bool {
-	return strings.HasSuffix(s, "区") || strings.HasSuffix(s, " District")
+	for _, suffix := range []string{"区", "街道", "镇", "乡", " District", " Subdistrict", " Town", " Township"} {
+		if strings.HasSuffix(s, suffix) {
+			return true
+		}
+	}
+	return false
 }
 
-// reverse 问一次 Nominatim。zoom 是要多细：10 是城市，8 是更大一级；lang 是要哪种语言的地名
+// reverse 问一次 Nominatim。zoom 是要多细：10 是城市，7 是上面的市；lang 是要哪种语言的地名
 func (c *Client) reverse(ctx context.Context, lat, lon float64, zoom int, lang string) (*nominatimPlace, error) {
 	if err := c.wait(ctx); err != nil {
 		return nil, err

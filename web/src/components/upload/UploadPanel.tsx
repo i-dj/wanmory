@@ -36,6 +36,7 @@ interface UploadSummary {
   phase: UploadPhase
   ratio: number
   title: string
+  reason?: string // 失败的都是这一个原因
   detail: string
   unfinished: number
   retryable: boolean
@@ -73,6 +74,11 @@ export function useUploadSummary(items: UploadItem[]): UploadSummary {
     done: counted.length === 0 ? tr('已全部取消') : tr('上传完成'),
   }[phase]
 
+  // 失败的都是同一个原因（例如没有可用空间）就直接写出来，不用展开列表看
+  const reasons = new Set(counted.filter((u) => u.state === 'error').map((u) => u.error))
+  const why = reasons.size === 1 ? [...reasons][0] : undefined
+  const reason = phase === 'failed' && why ? tr(why) : undefined
+
   // 第二行：传输中显示进度和剩余时间；结束后是「新增 243 项 · 17 项已存在」
   const detail =
     phase === 'running' || phase === 'paused'
@@ -80,6 +86,7 @@ export function useUploadSummary(items: UploadItem[]): UploadSummary {
           .filter(Boolean)
           .join(' · ')
       : [
+          reason,
           added > 0 && tr('新增 {added} 项', { added }),
           duplicates > 0 && tr('{duplicates} 项已存在', { duplicates }),
           phase === 'failed' && added + duplicates > 0 && tr('{v0} 项成功', { v0: added + duplicates }),
@@ -87,7 +94,7 @@ export function useUploadSummary(items: UploadItem[]): UploadSummary {
           .filter(Boolean)
           .join(' · ')
 
-  return { phase, ratio, title, detail, unfinished, retryable }
+  return { phase, ratio, title, reason, detail, unfinished, retryable }
 }
 
 export function UploadSection({

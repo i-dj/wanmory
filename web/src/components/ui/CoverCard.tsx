@@ -5,7 +5,7 @@ import { cx } from '@/lib/cx'
 //   ALBUM_GRID：相册、足迹的地点（方形封面）；
 //   PEOPLE_GRID：人物、成长、合影（3:4 竖版照片）
 export const ALBUM_GRID =
-  'grid grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] gap-x-4 gap-y-6 md:grid-cols-[repeat(auto-fill,minmax(13.5rem,1fr))]'
+  'grid grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] gap-x-4 gap-y-6 md:grid-cols-[repeat(auto-fill,minmax(12rem,1fr))]'
 export const PEOPLE_GRID =
   'grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-x-4 gap-y-6 md:grid-cols-[repeat(auto-fill,minmax(11rem,1fr))]'
 

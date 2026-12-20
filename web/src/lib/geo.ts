@@ -117,12 +117,12 @@ export interface CityInfo {
 
 // peekCityInfo 只看浏览器里存着的，同步返回：第一次渲染就能按国家分好组，不用等（再一个个补，页面会重排、滚动条会变）
 export function peekCityInfo(lat: number, lon: number): CityInfo | null {
-  return cacheGet<CityInfo>(`place:${lat.toFixed(3)},${lon.toFixed(3)}`)
+  return cacheGet<CityInfo>(`city:${lat.toFixed(3)},${lon.toFixed(3)}`)
 }
 
-// cityInfo 问过的记在浏览器里，下次打开「足迹」不用再一个个等
+// cityInfo 问过的记在浏览器里，下次打开「足迹」不用再一个个等（以前按 place: 存的有不少是区名，换了个名字重新问）
 export async function cityInfo(lat: number, lon: number): Promise<CityInfo | null> {
-  const key = `place:${lat.toFixed(3)},${lon.toFixed(3)}`
+  const key = `city:${lat.toFixed(3)},${lon.toFixed(3)}`
   const cached = cacheGet<CityInfo>(key)
   if (cached) return cached
   const info = await lookupCity(lat, lon)
@@ -140,11 +140,12 @@ async function lookupCity(lat: number, lon: number): Promise<CityInfo | null> {
     state: first(a.state || a.province || a.region),
     country: countryName(a.country_code) ?? first(a.country),
   }
-  // 中国的数据里区常常写在 city 上（「宝安区」/「Bao'an District」），粗一级再问一次，能拿到上面的市（「深圳市」）
+  // 中国的数据里区常常写在 city 上（「宝安区」/「Bao'an District」），粗一些再问一次，能拿到上面的市（「深圳市」）。
+  // 要粗到 7：8 还是区（广州的「越秀区」在 8 也还是「越秀区」，7 才是「广州市」）
   // 别的语言里区的写法各不一样（「Bezirk Bao'an」「Bao'an」），在中国就都再问一次
   const district = (s: string) => s.endsWith('区') || / District$/.test(s)
   if ((district(info.city) || !locale().startsWith('zh')) && a.country_code === 'cn') {
-    const up = await reverse(lat, lon, 8)
+    const up = await reverse(lat, lon, 7)
     const upCity = first(up?.address?.city)
     if (upCity && !district(upCity)) info.city = upCity
   }

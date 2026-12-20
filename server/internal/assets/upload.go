@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"github.com/wanmory/wanmory/server/internal/auth"
 	"io"
+	"log"
 	"mime/multipart"
 	"net/http"
 	"os"
@@ -40,6 +41,15 @@ func (s *Service) upload(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusInsufficientStorage, "服务器的磁盘空间不够了")
 		return
 	}
+	if s.savesHome(r.Context()) {
+		if _, err := s.homeFor(r.Context(), r.ContentLength+s.reservedBytes()); err != nil {
+			log.Printf("assets: refusing an upload: %v", err)
+			if status, _, msg, ok := saveError(err); ok {
+				httpx.Error(w, status, msg)
+				return
+			}
+		}
+	}
 	mr, err := r.MultipartReader()
 	if err != nil {
 		httpx.Error(w, http.StatusBadRequest, "请求必须是 multipart/form-data")
@@ -72,6 +82,10 @@ func (s *Service) upload(w http.ResponseWriter, r *http.Request) {
 			}
 			if errors.Is(err, errUnsupported) {
 				res.Error = err.Error()
+			} else if status, _, msg, ok := saveError(err); ok {
+				part.Close()
+				httpx.Error(w, status, msg)
+				return
 			} else if err != nil {
 				part.Close()
 				httpx.InternalError(w, err)
@@ -90,7 +104,7 @@ func (s *Service) upload(w http.ResponseWriter, r *http.Request) {
 	httpx.JSON(w, http.StatusCreated, results)
 }
 
-// saveUpload 把 multipart 里的一个文件写到临时文件（同时计算校验值），再交给 ingest 入库。
+// saveUpload 把 multipart 里的一个文件写到临时文件（同时计算校验值），再交给 save 入库。
 func (s *Service) saveUpload(ctx context.Context, part *multipart.Part, mtime time.Time) (*Asset, bool, error) {
 	name := cleanFileName(part.FileName())
 	if _, err := kindOf(name); err != nil {
@@ -120,5 +134,5 @@ func (s *Service) saveUpload(ctx context.Context, part *multipart.Part, mtime ti
 	if err != nil {
 		return nil, false, fmt.Errorf("saving the uploaded file: %w", err)
 	}
-	return s.ingest(ctx, tmp.Name(), name, mtime, hash.Sum(nil))
+	return s.save(ctx, tmp.Name(), name, mtime, hash.Sum(nil), "")
 }

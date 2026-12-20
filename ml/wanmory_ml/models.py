@@ -58,11 +58,17 @@ CLIP_REPOS = {
     "chinese-clip-vit-b-16": "OFA-Sys/chinese-clip-vit-base-patch16",
 }
 
+# 只有 ONNX 版的模型：模型 ID → Hugging Face 上的仓库。Clipstral（Mistral AI，Apache 2.0）各种语言的文字都认得，1024 维
+ONNX_ONLY = {"clipstral-1b": "i-dj/clipstral-onnx"}
+
+CLIP_MODELS = [*ONNX_ONLY, *CLIP_REPOS]
+
 # CATALOG 是网页设置里列出的模型：大小是下载的大概大小（MB），下载时以实际的为准
 CATALOG = [
     {"id": "antelopev2", "kind": "face", "label": "人脸识别 · 高精度", "size_mb": 344},
     {"id": "buffalo_l", "kind": "face", "label": "人脸识别 · 标准", "size_mb": 281},
     {"id": "chinese-clip-vit-h-14", "kind": "clip", "label": "语义搜索 · 高精度（H/14）", "size_mb": 3900},
+    {"id": "clipstral-1b", "kind": "clip", "label": "语义搜索 · 多语言（Clipstral 1B）", "size_mb": 2520},
     {"id": "chinese-clip-vit-l-14", "kind": "clip", "label": "语义搜索 · 均衡（L/14）", "size_mb": 1630},
     {"id": "chinese-clip-vit-b-16", "kind": "clip", "label": "语义搜索 · 轻量（B/16）", "size_mb": 750},
 ]
@@ -70,7 +76,7 @@ CATALOG = [
 # 下载进度：模型 ID → {"state": downloading / done / error, "done": 已下载字节, "total": 总字节, "error": 出错信息}
 _progress: dict[str, dict] = {}
 _progress_lock = threading.Lock()
-_download_locks: dict[str, threading.Lock] = {name: threading.Lock() for name in [*INSIGHTFACE_PACKS, *CLIP_REPOS]}
+_download_locks: dict[str, threading.Lock] = {name: threading.Lock() for name in [*INSIGHTFACE_PACKS, *CLIP_MODELS]}
 
 
 def progress(name: str) -> dict | None:
@@ -88,7 +94,7 @@ def downloaded(name: str) -> bool:
     if name in INSIGHTFACE_PACKS:
         target = MODEL_DIR / name
         return target.is_dir() and any(target.glob("*.onnx"))
-    if name in CLIP_REPOS:
+    if name in CLIP_MODELS:
         # ONNX 版就能用；装了 PyTorch 时原版也能用
         return has_onnx(name) or (has_torch() and has_hf(name))
     raise KeyError(name)
@@ -275,7 +281,7 @@ def forget_endpoint() -> None:
 def onnx_base(name: str) -> str:
     if ONNX_URL:
         return f"{ONNX_URL}/{name}"
-    return f"{endpoint()}/{ONNX_REPO}/resolve/main/{name}"
+    return f"{endpoint()}/{ONNX_ONLY.get(name, ONNX_REPO)}/resolve/main/{name}"
 
 
 def onnx_dir(name: str) -> Path:

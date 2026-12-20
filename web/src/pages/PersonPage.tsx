@@ -1,6 +1,7 @@
 import { Clock, MapPin, UsersRound } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
 import GrowthTimelapse from '@/components/people/GrowthTimelapse'
+import PersonHead from '@/components/people/PersonHead'
 import PersonHero from '@/components/people/PersonHero'
 import { PlayButton } from '@/components/layout/PageHeader'
 import PlacesMap from '@/components/people/PlacesMap'
@@ -15,9 +16,12 @@ import { pickFrames } from '@/lib/timelapse'
 import { formatCoords, formatMonthSpan } from '@/lib/format'
 import { placeName, useMapsEnabled } from '@/lib/geo'
 import { groupByPlace, type PlaceGroup } from '@/lib/places'
-import { agePath, personName, type PersonTab, placePath, withPath } from '@/lib/views'
+import { agePath, personName, personPath, type PersonTab, placePath, withPath } from '@/lib/views'
 import CoverCard, { ALBUM_GRID, PEOPLE_GRID } from '@/components/ui/CoverCard'
-import EmptyState from '@/components/ui/EmptyState'
+import EmptyState, { EMPTY_BUTTON, PIN_TONE } from '@/components/ui/EmptyState'
+import { goAddLocation } from '@/lib/addLocation'
+import { useCurrentUser } from '@/lib/session'
+import { EMBEDDED } from '@/lib/base'
 import { cx } from '@/lib/cx'
 import { useLookups } from '@/hooks/useLookups'
 import { t } from '@/i18n'
@@ -31,11 +35,13 @@ import { t } from '@/i18n'
 // 卡片大小和别处一致：成长、合影和人物页一样（竖版照片），足迹的地点和相册页一样（方形封面）
 export default function PersonPage({
   person,
+  people,
   tab,
   navigate,
   onChanged,
 }: {
   person: Person
+  people: Person[] | null
   tab: Exclude<PersonTab, 'photos'>
   navigate: (to: string) => void
   onChanged: () => Promise<void> // 改了生日，刷新人物列表
@@ -48,6 +54,18 @@ export default function PersonPage({
   // 成长延时：每个月一张对齐好的脸
   const frames = useMemo(() => (moments ? pickFrames(moments, person.birthday) : []), [moments, person.birthday])
   const [playing, setPlaying] = useState(false)
+  // 成长标签播放成长延时，足迹、合影没有可播的
+  const play = tab === 'growth' && (
+    <PlayButton
+      label={t('播放成长延时')}
+      text={EMBEDDED ? t('播放成长延时') : undefined}
+      disabled={frames.length < 2}
+      onClick={() => {
+        unlockAudio() // 必须在这次点击里同步解锁声音，见 PhotoViewer
+        setPlaying(true)
+      }}
+    />
+  )
 
   return (
     <div>
@@ -62,20 +80,23 @@ export default function PersonPage({
               })
             : ''
         }
-        hero={<PersonHero person={person} tab={tab} navigate={navigate} onChanged={onChanged} />}
-        // 播放和别的页一样在工具组最右边：成长标签播放成长延时，足迹、合影没有可播的
-        tools={
-          tab === 'growth' && (
-            <PlayButton
-              label={t('播放成长延时')}
-              disabled={frames.length < 2}
-              onClick={() => {
-                unlockAudio() // 必须在这次点击里同步解锁声音，见 PhotoViewer
-                setPlaying(true)
-              }}
+        plain
+        hero={
+          EMBEDDED ? (
+            <PersonHead
+              person={person}
+              people={people}
+              tab={tab}
+              action={!(profile && frames.length < 2) && play}
+              navigate={navigate}
+              onChanged={onChanged}
             />
+          ) : (
+            <PersonHero person={person} tab={tab} navigate={navigate} onChanged={onChanged} />
           )
         }
+        // 播放和别的页一样在工具组最右边（内嵌时在头像那一行）
+        tools={!EMBEDDED && play}
       />
 
       <div ref={content} className="mt-6">
@@ -109,7 +130,19 @@ function Growth({
   navigate: (to: string) => void
 }) {
   const groups = useMemo(() => groupByAge(moments, person.birthday), [moments, person.birthday])
-  if (groups.length === 0) return <EmptyState icon={Clock} title={t('还没有这个人有拍摄时间的照片')} />
+  if (groups.length === 0)
+    return (
+      <EmptyState
+        icon={Clock}
+        title={EMBEDDED ? t('暂时无法生成成长记录') : t('还没有这个人有拍摄时间的照片')}
+        hint={EMBEDDED && t('这 {n} 张照片都缺少拍摄时间。', { n: moments.length })}
+        action={
+          <button type="button" onClick={() => navigate(personPath(person.id))} className={EMPTY_BUTTON}>
+            {t('查看照片')}
+          </button>
+        }
+      />
+    )
   // 没有拍摄时间的照片算不出当时多大，不放进来（不另外说明，简洁）
   return (
     <>
@@ -151,6 +184,7 @@ function Places({
   moments: PersonProfile['moments']
   navigate: (to: string) => void
 }) {
+  const { guest } = useCurrentUser()
   const places = useMemo(() => groupByPlace(moments), [moments])
   const mapsOn = useMapsEnabled() === true
   const names = useLookups(
@@ -166,8 +200,25 @@ function Places({
     return (
       <EmptyState
         icon={MapPin}
-        title={t('这个人的照片里还没有带地点的')}
-        hint={t('手机拍照时打开定位，或者在照片信息里添加地点，就会出现在这里。')}
+        tone={PIN_TONE}
+        solid
+        title={EMBEDDED ? t('还没有足迹') : t('这个人的照片里还没有带地点的')}
+        hint={
+          EMBEDDED
+            ? t('为照片添加拍摄地点，就能在地图上查看足迹。')
+            : t('手机拍照时打开定位，或者在照片信息里添加地点，就会出现在这里。')
+        }
+        action={
+          !guest && (
+            <button
+              type="button"
+              onClick={() => goAddLocation(navigate, personPath(person.id))}
+              className={EMPTY_BUTTON}
+            >
+              {t('添加地点')}
+            </button>
+          )
+        }
       />
     )
   }
@@ -212,7 +263,11 @@ function Friends({
 }) {
   if (companions.length === 0) {
     return (
-      <EmptyState icon={UsersRound} title={t('还没有和别人一起出现的照片')} />
+      <EmptyState
+        icon={UsersRound}
+        title={EMBEDDED ? t('还没有合影') : t('还没有和别人一起出现的照片')}
+        hint={EMBEDDED && t('和别人一起拍的照片会显示在这里。')}
+      />
     )
   }
   return (

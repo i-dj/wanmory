@@ -1,4 +1,4 @@
-# Builds the Docker images and pushes them to ghcr.io/<repository owner>/ (e.g. ghcr.io/i-dj/):
+# Builds the Docker images and pushes them to Docker Hub (docker.io/yuzbit/) and ghcr.io/<repository owner>/ (e.g. ghcr.io/i-dj/):
 #   wanmory-server: the server (with the web UI embedded) + ExifTool, libvips, FFmpeg
 #   wanmory-ml: the built-in AI service (ONNX, no PyTorch; models are downloaded from Settings)
 # amd64 (N100, NAS, PC) and arm64 (Raspberry Pi, Docker on Apple silicon) build in parallel on native GitHub runners,
@@ -89,10 +89,18 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      # Docker Hub too (the default in docker-compose.yml; NAS image searches and most mirrors only know Docker Hub).
+      # DOCKERHUB_TOKEN is a Docker Hub personal access token with read & write access
+      - uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
       - id: meta
         uses: docker/metadata-action@v5
         with:
-          images: ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}
+          images: |
+            docker.io/yuzbit/${{ matrix.image }}
+            ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}
           tags: |
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
@@ -103,7 +111,9 @@ jobs:
           docker buildx imagetools create $(jq -cr '.tags | map("-t " + .) | join(" ")' <<< "$DOCKER_METADATA_OUTPUT_JSON") \
             $(printf 'ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}@sha256:%s ' *)
       - name: Inspect image
-        run: docker buildx imagetools inspect ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}:latest
+        run: |
+          docker buildx imagetools inspect docker.io/yuzbit/${{ matrix.image }}:latest
+          docker buildx imagetools inspect ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}:latest
 
   # Publish the GitHub Release once the images are pushed (Settings → System update checks it for new versions); the notes are this version's section of CHANGELOG.md
   release:
@@ -132,3 +142,20 @@ jobs:
           else
             gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes-file notes.md
           fi
+      # Register it with the release center (up.yuzbit.com), which the app asks first (server/internal/version/center.go):
+      # it can withdraw a bad release or require an update. The build number is worked out from the version the same way
+      # as version.Build there (0.7.1 → 7001). Skipped when the RELEASE_TOKEN secret (a publish token from its admin page) isn't set
+      - name: Register with the release center
+        env:
+          RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+        run: |
+          [ -n "$RELEASE_TOKEN" ] || { echo "RELEASE_TOKEN isn't set, skipping"; exit 0; }
+          version=${GITHUB_REF_NAME#v}
+          [[ "$version" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)$ ]] || { echo "not a release version: $version, skipping"; exit 0; }
+          build=$(( BASH_REMATCH[1] * 1000000 + BASH_REMATCH[2] * 1000 + BASH_REMATCH[3] ))
+          jq -n --arg v "$version" --argjson b "$build" --rawfile n notes.md \
+            --arg server "docker.io/yuzbit/wanmory-server:$version" --arg ml "docker.io/yuzbit/wanmory-ml:$version" \
+            '{app: "wanmory", channel: "stable", version: $v, build: $b, notes: $n, minBuild: 0,
+              files: [{platform: "image", name: "wanmory-server", url: $server}, {platform: "image", name: "wanmory-ml", url: $ml}]}' |
+            curl -fsS -X POST https://up.yuzbit.com/v1/publish \
+              -H "Authorization: Bearer $RELEASE_TOKEN" -H 'Content-Type: application/json' --data-binary @-

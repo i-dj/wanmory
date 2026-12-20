@@ -1,6 +1,7 @@
 // 地图上的照片图钉：「足迹」的地图（WorldFootprint）和城市照片上面那张地图（AreaFootprint）共用的聚合和点开
 
-import { assetThumbUrl, type Point } from './api'
+import L from 'leaflet'
+import { assetThumbUrl, countryName, type Point } from './api'
 import { formatCoords } from './format'
 import { cityInfo, placeName } from './geo'
 import { areaPath } from './views'
@@ -48,8 +49,38 @@ export const pinHtml = (pin: Pin) =>
 // openPin 打开一个图钉里的照片，标题是那里的地名：照片散得越开，名字取得越大（街区、城市、省（州）、国家）；
 // 城市一级和网格、照片信息里用的是同一个名字（「深圳市」）。地名按大多数照片所在的地方查（经纬度各取中位数），
 // 不按图钉立的那一张，不然一张拍在边上的照片会把整片叫成隔壁的名字
-export async function openPin(pin: Pin, online: boolean, navigate: (to: string) => void) {
-  const { list } = pin
+//
+// 图钉跨了几个国家（缩小了看，中国、日本、韩国的照片挤成一个）：先在图钉上弹一个菜单选国家，
+// 点进去只有那个国家的照片，地图也只装那个国家的。还没查到国家的几张不算
+// lift 是图钉有多高（菜单弹在图钉上面）
+export function openPin(pin: Pin, online: boolean, navigate: (to: string) => void, map: L.Map, lift = 84) {
+  const byCountry = new Map<string, Point[]>()
+  for (const p of pin.list) if (p[7]) byCountry.set(p[7], [...(byCountry.get(p[7]) ?? []), p])
+  if (byCountry.size <= 1) return void openArea(pin.list, online, navigate)
+  const menu = document.createElement('div')
+  menu.className = 'country-menu'
+  for (const [code, list] of [...byCountry].sort((a, b) => b[1].length - a[1].length)) {
+    const item = document.createElement('button')
+    item.type = 'button'
+    const name = document.createElement('span')
+    name.textContent = countryName(code)
+    const count = document.createElement('span')
+    count.textContent = list.length.toLocaleString()
+    item.append(name, count)
+    item.onclick = () => {
+      map.closePopup()
+      void openArea(list, online, navigate, code)
+    }
+    menu.append(item)
+  }
+  L.popup({ className: 'country-popup', closeButton: false, offset: [0, -lift], autoPanPadding: [16, 16] })
+    .setLatLng([pin.lat, pin.lon])
+    .setContent(menu)
+    .openOn(map)
+}
+
+// openArea 打开这些照片那一片；country 给了就只要拍在这个国家的，标题直接用国家名（散得很开时）
+async function openArea(list: Point[], online: boolean, navigate: (to: string) => void, country?: string) {
   const pad = 0.001 // 范围往外放一点，只有一个地点时也不会因为取整漏掉
   const lats = list.map((p) => p[2]).sort((a, b) => a - b)
   const lons = list.map((p) => p[3]).sort((a, b) => a - b)
@@ -65,10 +96,11 @@ export async function openPin(pin: Pin, online: boolean, navigate: (to: string) 
   const level = span <= 0.05 ? 14 : span <= 1 ? 10 : span <= 8 ? 5 : 3
   // 这一片的照片都是改位置时选到同一个地名的（「丽江市」），就用它
   const chosen = list[0][5]
-  if (chosen && list.every((p) => p[5] === chosen)) return navigate(areaPath(box, chosen))
+  if (chosen && list.every((p) => p[5] === chosen)) return navigate(areaPath(box, chosen, country))
+  if (country && level === 3) return navigate(areaPath(box, countryName(country), country))
   const lookup = level === 10 ? cityInfo(lat, lon).then((i) => i?.city ?? null) : placeName(lat, lon, level)
   const name = online
     ? await Promise.race([lookup, new Promise<null>((r) => setTimeout(() => r(null), NAME_WAIT))])
     : null
-  navigate(areaPath(box, name || formatCoords(lat, lon)))
+  navigate(areaPath(box, name || formatCoords(lat, lon), country))
 }

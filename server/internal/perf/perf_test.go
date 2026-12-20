@@ -181,3 +181,15 @@ func TestAIDelay(t *testing.T) {
 		t.Fatal("不在可选范围里的等待时间应该回到默认")
 	}
 }
+
+// 人脸、图片识别可以分别关掉；两个都关了才算整个停着
+func TestOff(t *testing.T) {
+	s := &Service{cur: Settings{Schedule: "always", FacesOff: true}, now: time.Now}
+	if faces, look := s.Off(); !faces || look || !s.AllowAI() {
+		t.Error("只关人脸时，图片识别应该照常")
+	}
+	s.cur.LookOff = true
+	if s.AllowAI() {
+		t.Error("两个都关了应该停")
+	}
+}

@@ -58,6 +58,7 @@ function PhotoGrid({
   sections,
   layout,
   mosaic = false,
+  collage = false,
   markHidden = false,
   readOnly = false,
   selected,
@@ -75,6 +76,7 @@ function PhotoGrid({
   sections: Section[]
   layout: GridLayout
   mosaic?: boolean // 拼贴排版：好看的照片放大（相册、人物页用）
+  collage?: boolean // 照片很少的相册：每一行都拼满整行的宽度
   readOnly?: boolean // 只能看（访客）：照片上不显示选中、收藏这些按钮
   markHidden?: boolean // 隐藏了的照片左下角标「已隐藏」（私有相册、人物页里自己隐藏的照样显示，标出来免得以为别人也看得到）
   selected: Selected
@@ -87,8 +89,13 @@ function PhotoGrid({
   onMarquee?: (ids: string[], mode: SelectMode, base: Selected) => void // 拖框选择
 }) {
   const { rows, height } = useMemo(
-    () => buildRows(sections, layout.width, layout.rowHeight, layout.gap, mosaic && layout.width >= MIN_MOSAIC_WIDTH),
-    [sections, layout.width, layout.rowHeight, layout.gap, mosaic],
+    () =>
+      collage
+        ? buildPacked(sections, layout.width, layout.gap, collageRows)
+        : layout.square
+          ? buildPacked(sections, layout.width, layout.gap, squareRows(layout.squares))
+          : buildRows(sections, layout.width, layout.rowHeight, layout.gap, mosaic && layout.width >= MIN_MOSAIC_WIDTH),
+    [sections, layout.width, layout.rowHeight, layout.gap, layout.square, layout.squares, mosaic, collage],
   )
   const [range, setRange] = useState({ start: 0, end: 0 }) // 要放进页面的行（下标，不含 end）
   const reported = useRef<string>('') // 上次报给页面的可见范围，没变就不再报，免得滚动时整页跟着重新渲染
@@ -193,6 +200,7 @@ function PhotoGrid({
                 <AssetTile
                   asset={asset}
                   width={w}
+                  height={h}
                   selected={selected.has(asset.id)}
                   markHidden={markHidden}
                   readOnly={readOnly}
@@ -298,6 +306,81 @@ function buildRows(sections: Section[], width: number, target: number, gap: numb
     if (pending.length > 0) flush(target)
   })
   return { rows, height: Math.max(0, y - gap) }
+}
+
+// Packer 把一组照片分成几行，给出每行的高度和每张的宽度
+type Packer = (assets: Asset[], width: number, gap: number) => { height: number; widths: number[] }[]
+
+// buildPacked：每一行是一排挨着的照片（正方形网格、照片少的相册的拼图），分组标题和 buildRows 一样
+function buildPacked(sections: Section[], width: number, gap: number, pack: Packer) {
+  const rows: Row[] = []
+  let y = 0
+  let index = 0
+  sections.forEach((section, s) => {
+    if (section.title) {
+      if (s > 0) y += SECTION_GAP
+      rows.push({ kind: 'header', key: `h-${section.key}`, top: y, height: HEADER_HEIGHT, title: section.title })
+      y += HEADER_HEIGHT
+    }
+    let n = 0 // 这一组里排到第几张
+    for (const { height, widths } of width > 0 ? pack(section.assets, width, gap) : []) {
+      let left = 0
+      const items = widths.map((w, k) => {
+        const item = { asset: section.assets[n + k], left, width: w }
+        left += w + gap
+        return item
+      })
+      rows.push({ kind: 'photos', key: `${section.key}-${index}`, top: y, height, first: index, items })
+      y += height + gap
+      n += widths.length
+      index += widths.length
+    }
+  })
+  return { rows, height: Math.max(0, y - gap) }
+}
+
+// squareRows：一样大的正方形，一行 columns 张，最后一行靠左
+const squareRows =
+  (columns: number): Packer =>
+  (assets, width, gap) => {
+    const size = (width - gap * (columns - 1)) / columns
+    return Array.from({ length: Math.ceil(assets.length / columns) }, (_, r) => ({
+      height: size,
+      widths: Array.from({ length: Math.min(columns, assets.length - r * columns) }, () => size),
+    }))
+  }
+
+// collageRows：十来张照片的拼图。试所有的分行办法（顺序不变），选各行高度最接近 target 的；
+// 每行拉到正好铺满宽度，最高 COLLAGE_MAX 倍，再高就上下裁掉一点。只有一张竖图这样的行拉满会裁掉太多，就按 target 高、保持比例靠左
+const COLLAGE_MAX = 1.25
+const COLLAGE_STRETCH = 1.4 // 一张最多比原比例宽这么多倍
+const collageRows: Packer = (assets, width, gap) => {
+  const target = Math.max(150, width * 0.24)
+  const ratios = assets.map((a) =>
+    a.width && a.height ? Math.min(MAX_RATIO, Math.max(MIN_RATIO, a.width / a.height)) : 1,
+  )
+  const full = (from: number, to: number) =>
+    (width - gap * (to - from - 1)) / ratios.slice(from, to).reduce((sum, r) => sum + r, 0)
+  // best[i] 是从第 i 张往后最好的分法：下一行到哪、一共多差
+  const best: { to: number; cost: number }[] = []
+  best[assets.length] = { to: assets.length, cost: 0 }
+  for (let i = assets.length - 1; i >= 0; i--) {
+    best[i] = { to: i + 1, cost: Infinity }
+    for (let to = i + 1; to <= assets.length; to++) {
+      const cost = Math.log(full(i, to) / target) ** 2 + best[to].cost
+      if (cost < best[i].cost) best[i] = { to, cost }
+    }
+  }
+  const rows: ReturnType<Packer> = []
+  for (let i = 0; i < assets.length; i = best[i].to) {
+    const to = best[i].to
+    const natural = full(i, to)
+    const fills = natural <= target * COLLAGE_MAX * COLLAGE_STRETCH
+    const height = fills ? Math.min(natural, target * COLLAGE_MAX) : target
+    const stretch = fills ? natural / height : 1
+    rows.push({ height, widths: ratios.slice(i, to).map((r) => r * height * stretch) })
+  }
+  return rows
 }
 
 // featureScore 是拼贴时放不放大的打分：CLIP 算的好不好看（beauty，没算过当一般），收藏过、星级高的加分

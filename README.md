@@ -77,7 +77,7 @@ Set these in a `.env` file next to `docker-compose.yml` (all optional):
 | `WANMORY_MODELS_DIR` | `./models` | AI models (1–4 GB) |
 | `WANMORY_DB_DIR` | `pgdata` volume | Database folder; use a local disk, not a network share |
 | `WANMORY_VERSION` | `latest` | Image tag |
-| `WANMORY_REGISTRY` | `ghcr.io/i-dj` | Image registry; switch to a mirror if pulls are slow |
+| `WANMORY_REGISTRY` | `docker.io/yuzbit` | Image registry; the same images are on `ghcr.io/i-dj`, or use a Docker Hub mirror if pulls are slow |
 
 ## Import existing photos
 

@@ -3,13 +3,15 @@ import { Check, ChevronLeft, ChevronRight, Layers, Maximize2, Sparkles, X } from
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import DialogButton from '@/components/ui/DialogButton'
+import EmptyState from '@/components/ui/EmptyState'
 import Modal, { Button, DialogActions } from '@/components/ui/Modal'
 import Segmented from '@/components/ui/Segmented'
 import { assetPreviewUrl, assetThumbUrl, type Burst, listBursts, reviewBursts } from '@/lib/api'
+import { hasHostTasks } from '@/lib/base'
 import { cx } from '@/lib/cx'
 import { formatSize } from '@/lib/format'
 import { dayTitle } from '@/lib/groups'
-import { showAlert, showError } from '@/lib/dialog'
+import { askConfirm, showAlert, showError } from '@/lib/dialog'
 import { lockScroll } from '@/lib/scrollLock'
 import { t as tr } from '@/i18n'
 
@@ -153,13 +155,26 @@ export default function BurstsPage() {
   const compare = useCallback((burst: Burst, index: number) => setComparing({ burst, index }), [])
 
   const label = current === 'duplicates' ? tr('重复') : tr('连拍和相似')
+  const allText = {
+    title: current === 'duplicates' ? tr('全部去重') : tr('全部按推荐整理'),
+    message: tr('{label}的每组只保留选中的那张（没换过的是推荐的），其余 {n} 张放进最近删除，随时可以恢复。', {
+      label,
+      n: extra.count,
+    }),
+    confirmLabel: tr('整理 {n} 组', { n: groups.length }),
+  }
+  // 内嵌进 YesNAS 时用它的确认框
+  const askAll = async () => {
+    if (!hasHostTasks()) return setConfirmAll(true)
+    if (await askConfirm(allText.title, allText)) void review(groups, false)
+  }
   return (
     <section className="pb-12">
       <PageHeader
         title={tr('连拍整理')}
         right={
           !!groups.length && (
-            <Button primary disabled={busy} onClick={() => setConfirmAll(true)}>
+            <Button primary toolbar disabled={busy} onClick={() => void askAll()}>
               {current === 'duplicates' ? tr('全部去重') : tr('全部按推荐整理')}
             </Button>
           )
@@ -187,14 +202,11 @@ export default function BurstsPage() {
       )}
 
       {bursts && groups.length === 0 && (
-        <div className="mt-16 flex flex-col items-center text-center text-muted">
-          <Layers className="size-12" strokeWidth={1.2} />
-          <p className="mt-3 max-w-md text-body">
-            {bursts.length
-              ? tr('没有要整理的{label}了。', { label })
-              : tr('没有要整理的连拍了。几秒内连着拍的、同一个场景接着拍的几张、同一张存了几份的，会出现在这里。')}
-          </p>
-        </div>
+        <EmptyState
+          icon={Layers}
+          title={bursts.length ? tr('没有要整理的{label}了。', { label }) : tr('暂无需要整理的照片')}
+          hint={!bursts.length && tr('连拍、相似和重复的照片会显示在这里。')}
+        />
       )}
 
       {days.map((day) => (
@@ -228,16 +240,8 @@ export default function BurstsPage() {
       )}
 
       {confirmAll && (
-        <Modal
-          title={current === 'duplicates' ? tr('全部去重') : tr('全部按推荐整理')}
-          onClose={() => setConfirmAll(false)}
-        >
-          <p className="text-body text-muted">
-            {tr('{label}的每组只保留选中的那张（没换过的是推荐的），其余 {n} 张放进最近删除，随时可以恢复。', {
-              label,
-              n: extra.count,
-            })}
-          </p>
+        <Modal title={allText.title} onClose={() => setConfirmAll(false)}>
+          <p className="text-body text-muted">{allText.message}</p>
           <DialogActions>
             <DialogButton onClick={() => setConfirmAll(false)}>{tr('取消')}</DialogButton>
             <DialogButton
@@ -248,7 +252,7 @@ export default function BurstsPage() {
                 void review(groups, false)
               }}
             >
-              {tr('整理 {n} 组', { n: groups.length })}
+              {allText.confirmLabel}
             </DialogButton>
           </DialogActions>
         </Modal>

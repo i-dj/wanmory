@@ -51,6 +51,7 @@ UploadTask backupTask({
   required String fileName,
   required DateTime taken,
   required bool wifiOnly,
+  String device = '',
 }) => UploadTask(
   taskId: 'backup:${info.asset}',
   url: '${api.baseUrl}/api/uploads/',
@@ -68,6 +69,7 @@ UploadTask backupTask({
     'Upload-Metadata': tusMetadata({
       'filename': info.name,
       'lastModified': '${taken.millisecondsSinceEpoch}',
+      if (device.isNotEmpty) 'device': device,
     }),
     'Content-Disposition': '',
   },

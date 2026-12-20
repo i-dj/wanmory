@@ -2,8 +2,11 @@ package clip
 
 import (
 	"context"
+	"errors"
+	"log"
 	"math"
 	"sync"
+	"time"
 )
 
 // artful、plain 用来给照片打「拍得好不好看」的分（图库顶上的精选轮播用）。
@@ -21,22 +24,71 @@ var plain = []string{
 
 var aestheticCache struct {
 	sync.Mutex
-	model string
-	vec   []float32
+	model   string
+	vec     []float32
+	loading chan struct{} // 正在向 AI 服务要，要完（成不成都算）时关闭；没在要时是 nil
 }
 
+// aestheticWait 是第一次要方向时最多等多久。AI 服务刚启动、模型还没加载时要等十几秒，
+// 打开图库不能跟着等：先退回用 beauty 排，后台接着要，下次就有了
+const aestheticWait = 300 * time.Millisecond
+
+var errAestheticLoading = errors.New("AI 模型还在加载")
+
 // AestheticVector 返回「好照片」的方向（artful 平均向量减 plain 平均向量，归一化）和它是哪个模型算的。
-// 第一次用时向 AI 服务要描述的向量，之后记住；换了模型重新要
+// 第一次用时在后台向 AI 服务要描述的向量，之后记住；换了模型重新要
 func (s *Service) AestheticVector(ctx context.Context) ([]float32, string, error) {
 	model := s.Model()
+	cached := func() ([]float32, bool) {
+		return aestheticCache.vec, aestheticCache.model == model && aestheticCache.vec != nil
+	}
+	aestheticCache.Lock()
+	if vec, ok := cached(); ok {
+		aestheticCache.Unlock()
+		return vec, model, nil
+	}
+	done := aestheticCache.loading
+	if done == nil {
+		done = make(chan struct{})
+		aestheticCache.loading = done
+		go s.loadAesthetic(model, done)
+	}
+	aestheticCache.Unlock()
+
+	select {
+	case <-done:
+	case <-time.After(aestheticWait):
+	case <-ctx.Done():
+		return nil, "", ctx.Err()
+	}
 	aestheticCache.Lock()
 	defer aestheticCache.Unlock()
-	if aestheticCache.model == model && aestheticCache.vec != nil {
-		return aestheticCache.vec, model, nil
+	if vec, ok := cached(); ok {
+		return vec, model, nil
 	}
+	return nil, "", errAestheticLoading
+}
+
+// loadAesthetic 在后台算出方向记下来，不跟着网页的请求走：网页关了也算完
+func (s *Service) loadAesthetic(model string, done chan struct{}) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	vec, err := s.aestheticVector(ctx, model)
+	aestheticCache.Lock()
+	defer aestheticCache.Unlock()
+	if err != nil {
+		log.Printf("clip: cannot prepare the ranking for highlights, will retry: %v", err)
+	} else {
+		aestheticCache.model, aestheticCache.vec = model, vec
+	}
+	aestheticCache.loading = nil
+	close(done)
+}
+
+func (s *Service) aestheticVector(ctx context.Context, model string) ([]float32, error) {
 	vecs, err := s.texts(ctx, model, append(append([]string{}, artful...), plain...))
 	if err != nil {
-		return nil, "", err
+		return nil, err
 	}
 	dir := make([]float64, len(vecs[0]))
 	for i, v := range vecs {
@@ -57,6 +109,5 @@ func (s *Service) AestheticVector(ctx context.Context) ([]float32, string, error
 	for j, x := range dir {
 		out[j] = float32(x / norm)
 	}
-	aestheticCache.model, aestheticCache.vec = model, out
-	return out, model, nil
+	return out, nil
 }

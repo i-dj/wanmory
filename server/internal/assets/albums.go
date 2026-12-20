@@ -52,8 +52,9 @@ type Album struct {
 	Rules     *SmartRules `json:"rules"`
 	AutoSync  bool        `json:"auto_sync"`
 	Count     int         `json:"count"`
-	Cover     *uuid.UUID  `json:"cover"`     // 封面：用户选的那张；没选（或选的不在了）时是相册里最新一张有缩略图的照片，都没有时为空
-	CoverSet  bool        `json:"cover_set"` // 封面是用户选的（网页上可以「恢复默认封面」）
+	Cover     *uuid.UUID  `json:"cover"`                // 封面：用户选的那张；没选（或选的不在了）时是相册里最新一张有缩略图的照片，都没有时为空
+	CoverBlur string      `json:"cover_blur,omitempty"` // 封面的占位小图，见 blur.go
+	CoverSet  bool        `json:"cover_set"`            // 封面是用户选的（网页上可以「恢复默认封面」）
 	CreatedAt time.Time   `json:"created_at"`
 }
 
@@ -143,7 +144,7 @@ func (s *Store) queryAlbums(ctx context.Context, user uuid.UUID, cond string, ar
 			}
 		}
 	}
-	return list, nil
+	return list, s.coverBlurs(ctx, list)
 }
 
 func (s *Store) smartStats(ctx context.Context, a *Album, user uuid.UUID) error {

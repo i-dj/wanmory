@@ -292,7 +292,7 @@ function DevicesCard({ devices, onChanged }: { devices: Device[] | null; onChang
           const dev = describeDevice(d.user_agent)
           const Icon = dev.kind === 'phone' ? Smartphone : dev.kind === 'tablet' ? Tablet : Monitor
           return (
-            <li key={i} className="flex items-center gap-3 px-5 py-3 md:px-6">
+            <li key={i} className="card-px flex items-center gap-3 py-3">
               <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-fg/[0.06] text-muted">
                 <Icon className="size-4.5" strokeWidth={1.8} />
               </span>

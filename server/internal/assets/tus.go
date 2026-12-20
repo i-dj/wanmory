@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"net/url"
 	"os"
 	"path"
 	"path/filepath"
@@ -19,6 +20,7 @@ import (
 	tusd "github.com/tus/tusd/v2/pkg/handler"
 	"github.com/tus/tusd/v2/pkg/memorylocker"
 	"github.com/wanmory/wanmory/server/internal/auth"
+	"github.com/wanmory/wanmory/server/internal/httpx"
 	"golang.org/x/exp/slog" // tusd 的 Logger 用的是这个包，不是标准库的 log/slog
 )
 
@@ -28,7 +30,7 @@ import (
 //
 // 客户端在创建上传时通过 Upload-Metadata 带上 filename、filetype、lastModified（毫秒时间戳），
 // 在相册里上传时还带上 album（相册 ID），传完直接放进相册。
-// 全部收到后由 ingest 入库，响应头里返回结果：
+// 全部收到后由 save 入库（见 devices.go），响应头里返回结果：
 //
 //	Wanmory-Asset-Id:  照片 ID
 //	Wanmory-Duplicate: true（内容和已有照片相同，返回的是已有的那张）
@@ -87,8 +89,34 @@ func (s *Service) UploadHandler(dir string) (http.Handler, error) {
 	if err != nil {
 		return nil, err
 	}
-	return http.StripPrefix(UploadsPath, withFinishedHeaders(dir, h)), nil
+	return http.StripPrefix(UploadsPath, withPrefixedLocation(withFinishedHeaders(dir, h))), nil
 }
+
+// withPrefixedLocation 在创建上传的回复里给上传地址（Location）加上反向代理的路径前缀（见 httpx.Prefix）。
+// tusd 只认转发来的协议和主机名，不知道前缀：内嵌在 YesNAS 里时浏览器会把数据发到 YesNAS 自己的 /api/uploads/，回 405
+func withPrefixedLocation(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if prefix := httpx.Prefix(r); prefix != "" && r.Method == http.MethodPost {
+			w = &locationWriter{ResponseWriter: w, prefix: prefix}
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+type locationWriter struct {
+	http.ResponseWriter
+	prefix string
+}
+
+func (w *locationWriter) WriteHeader(status int) {
+	if u, err := url.Parse(w.Header().Get("Location")); err == nil && strings.HasPrefix(u.Path, UploadsPath) {
+		u.Path = w.prefix + u.Path
+		w.Header().Set("Location", u.String())
+	}
+	w.ResponseWriter.WriteHeader(status)
+}
+
+func (w *locationWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
 // withFinishedHeaders 在 HEAD 已经入库的上传时加上入库结果头，客户端据此知道传完了、是哪张照片。
 // 要在 tusd 写响应的那一刻再查：HEAD 可能正在等另一个请求入库完成（tusd 的锁），
@@ -156,6 +184,15 @@ func (s *Service) checkUpload(hook tusd.HookEvent) (tusd.HTTPResponse, tusd.File
 		return tusd.HTTPResponse{}, tusd.FileInfoChanges{},
 			tusd.NewError("ERR_DISK_FULL", "服务器的磁盘空间不够了", http.StatusInsufficientStorage)
 	}
+	// 要存进去的「照片」文件夹常常在另一个磁盘：存不了就现在说，不等传完
+	if s.savesHome(hook.Context) {
+		if _, err := s.homeFor(hook.Context, hook.Upload.Size+s.reservedBytes()); err != nil {
+			log.Printf("assets: refusing upload %s: %v", name, err)
+			if status, code, msg, ok := saveError(err); ok {
+				return tusd.HTTPResponse{}, tusd.FileInfoChanges{}, tusd.NewError(code, msg, status)
+			}
+		}
+	}
 	return tusd.HTTPResponse{}, tusd.FileInfoChanges{}, nil
 }
 
@@ -195,9 +232,11 @@ func (s *Service) reservedBytes() int64 {
 // roomFor 上传目录所在的磁盘放得下 size 字节，而且放完还剩 keepFreeBytes；查不到磁盘空间时不拦
 func (s *Service) roomFor(ctx context.Context, size int64) bool {
 	dir, err := s.uploadDir(ctx)
-	if err != nil {
-		return true
-	}
+	return err != nil || hasRoom(dir, size)
+}
+
+// hasRoom 是 dir 所在的磁盘放得下 size 字节、放完还剩 keepFreeBytes；查不到磁盘空间时当作放得下
+func hasRoom(dir string, size int64) bool {
 	d, err := diskUsage(dir)
 	if err != nil || d == nil || d.Total == 0 {
 		return true
@@ -225,13 +264,19 @@ func (s *Service) finishUpload(hook tusd.HookEvent) (tusd.HTTPResponse, error) {
 		sum, started = s.tusStore.take(hook.Upload.ID, hook.Upload.Size)
 	}
 	saveStart := time.Now()
-	a, dup, err := s.ingest(ctx, bin, meta["filename"], mtime, sum)
+	a, dup, err := s.save(ctx, bin, meta["filename"], mtime, sum, meta["device"])
 	logUploadTiming(meta["filename"], hook.Upload.Size, started, saveStart, sum != nil)
 	if errors.Is(err, errUnsupported) {
 		return tusd.HTTPResponse{}, tusd.NewError("ERR_UNSUPPORTED_TYPE", err.Error(), http.StatusUnsupportedMediaType)
 	}
 	if err != nil {
 		log.Printf("assets: saving upload %s failed: %v", meta["filename"], err)
+		// 没存成的不留着：留着的话再传时服务器会说已经收全了，客户端就当作传好了
+		os.Remove(bin)
+		os.Remove(bin + ".info")
+		if status, code, msg, ok := saveError(err); ok {
+			return tusd.HTTPResponse{}, tusd.NewError(code, msg, status)
+		}
 		return tusd.HTTPResponse{}, tusd.NewError("ERR_INGEST", "保存照片失败", http.StatusInternalServerError)
 	}
 

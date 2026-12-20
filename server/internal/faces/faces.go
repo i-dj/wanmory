@@ -54,6 +54,7 @@ type Service struct {
 	model     atomic.Value // 用哪个人脸模型（string），例如 antelopev2；设置里换了档位时改（SetModel）
 	thumbsDir string       // 人脸小图缓存在 <thumbsDir>/faces 下
 	healthy   atomic.Bool
+	Off       func() bool // 人脸识别关掉了没有，只用来告诉网页；可以不给
 }
 
 func NewService(db *sql.DB, client *ai.Client, model, thumbsDir string) *Service {
@@ -74,6 +75,19 @@ func (s *Service) Progress(ctx context.Context) (done, total int, err error) {
 		FROM assets WHERE preview_path IS NOT NULL AND deleted_at IS NULL AND type <> 'audio'`,
 		s.Model()).Scan(&done, &total)
 	return done, total, err
+}
+
+// Work 是找过人脸的照片数、还排着队的，和最近 10 分钟里每分钟做几张（做完的太少、算不准时是 0）
+func (s *Service) Work(ctx context.Context) (done, left int, pace float64, err error) {
+	err = s.db.QueryRowContext(ctx, `
+		SELECT (SELECT count(*) FROM assets WHERE face_model = $1 AND deleted_at IS NULL),
+		       (SELECT count(*) FROM jobs j JOIN assets a ON a.id = j.asset_id AND a.deleted_at IS NULL
+		        WHERE j.type = $2 AND j.status IN ('pending', 'running')),
+		       (SELECT CASE WHEN count(*) >= 5 AND now() - min(finished_at) >= interval '20 seconds'
+		          THEN count(*) * 60 / extract(epoch FROM now() - min(finished_at)) ELSE 0 END::float8
+		        FROM jobs WHERE type = $2 AND status = 'done' AND finished_at > now() - interval '10 minutes')`,
+		s.Model(), assets.JobFace).Scan(&done, &left, &pace)
+	return done, left, pace, err
 }
 
 // RegisterJobs 把 face 任务交给 w。AI 服务连不上时 w 暂停领取，恢复后接着做

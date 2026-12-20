@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log"
 	"runtime/debug"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -35,6 +36,7 @@ type Worker struct {
 	ready       []func() bool
 	limit       func() int
 	active      atomic.Int32
+	off         func(jobType string) bool
 	skipDeleted bool // 不领「最近删除」里照片的任务（AI 识别用：删了的照片不白算，恢复后接着做）
 }
 
@@ -65,6 +67,11 @@ func (w *Worker) SetReady(ready func() bool) {
 // AI 识别用：一下子删掉几千张时，不会接着把它们算完、挡在新传的照片前面。必须在 Run 之前调用
 func (w *Worker) SkipDeleted() {
 	w.skipDeleted = true
+}
+
+// SetOff：off 返回 true 的那类任务先不领，留在队列里（例如关掉了人脸识别），其他类型照常。必须在 Run 之前调用
+func (w *Worker) SetOff(off func(jobType string) bool) {
+	w.off = off
 }
 
 // SetLimit 让同时处理的任务数可以在运行中调整（设置页上改）：limit 返回 1 到 concurrency 之间的数，
@@ -115,7 +122,11 @@ func (w *Worker) loop(ctx context.Context, slot int, types []string) {
 			}
 			continue
 		}
-		job, err := w.claim(ctx, types)
+		on := types
+		if w.off != nil {
+			on = slices.DeleteFunc(slices.Clone(types), w.off)
+		}
+		job, err := w.claim(ctx, on)
 		if err != nil && ctx.Err() == nil {
 			log.Printf("jobs: cannot claim jobs: %v", err)
 		}
@@ -208,6 +219,9 @@ func (w *Worker) execute(j *Job) {
 		j.ID, w.name, retryAfter.Seconds(), err.Error())
 	if dbErr != nil {
 		log.Printf("jobs: cannot mark job %d failed: %v", j.ID, dbErr)
+	}
+	if j.Attempts >= j.MaxAttempts && OnFailed != nil {
+		OnFailed(j.Type, err)
 	}
 }
 

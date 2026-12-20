@@ -2,6 +2,7 @@ import DialogButton from '@/components/ui/DialogButton'
 import { Image, Lock, Trash2 } from 'lucide-react'
 import type { Asset } from '@/lib/api'
 import { cx } from '@/lib/cx'
+import { deleteText } from '@/lib/deleteText'
 import DeleteIllustration from './DeleteIllustration'
 import { t } from '@/i18n'
 
@@ -26,17 +27,7 @@ export default function DeleteConfirm({
   onConfirm: () => void
   onClose: () => void
 }) {
-  const photos = assets.filter((a) => a.type !== 'video').length
-  const videos = assets.length - photos
-  // 只有照片或只有视频时写清是哪种，混在一起就只说几项，标题短一点
-  const what =
-    total !== undefined
-      ? t('全部 {v0} 项', { v0: total.toLocaleString() })
-      : videos === 0
-        ? t('{photos} 张照片', { photos })
-        : photos === 0
-          ? t('{videos} 个视频', { videos })
-          : t('{length} 项', { length: assets.length })
+  const text = deleteText(assets, total, permanent)
 
   return (
     <div
@@ -57,7 +48,7 @@ export default function DeleteConfirm({
             </span>
           </div>
           <h2 id="delete-title" className="mt-3 text-heading font-semibold">
-            {assets.length > 1 ? t('无法删除所选内容') : videos ? t('无法删除此视频') : t('无法删除此照片')}
+            {text.blocked}
           </h2>
           <p className="mt-1.5 text-body leading-relaxed text-muted">
             {t('只能删除自己上传的内容。')}
@@ -78,11 +69,9 @@ export default function DeleteConfirm({
 
           <div className="px-5 pt-2 pb-5">
             <h2 id="delete-title" className="text-heading font-semibold">
-              {permanent ? t('永久删除 {what}？', { what }) : t('删除 {what}？', { what })}
+              {text.title}
             </h2>
-            <p className="mt-1 text-caption text-muted">
-              {permanent ? t('原始文件也会从磁盘上删除，无法恢复') : t('可在最近删除中恢复')}
-            </p>
+            <p className="mt-1 text-caption text-muted">{text.message}</p>
             <div className="mt-5 grid grid-cols-2 gap-2.5">
               <DialogButton onClick={onClose}>{t('取消')}</DialogButton>
               <DialogButton
@@ -94,7 +83,7 @@ export default function DeleteConfirm({
                   onConfirm()
                 }}
               >
-                {permanent ? t('永久删除') : t('删除')}
+                {text.confirm}
               </DialogButton>
             </div>
           </div>

@@ -45,6 +45,7 @@ function matches(filter: Filter, a: Asset): boolean {
   if (filter.kinds?.length && !filter.kinds.includes(kindOf(a)!)) return false
   if (filter.uploaders?.length && !filter.uploaders.includes(a.uploaded_by ?? '')) return false
   if (filter.rating && a.rating !== filter.rating) return false
+  if (filter.ratings?.length && !filter.ratings.includes(a.rating)) return false
   // 日期范围按拍摄时间（sort_time 就是拍摄时间，没有时是文件修改时间）
   const taken = Date.parse(a.sort_time)
   if (filter.from && taken < Date.parse(filter.from)) return false

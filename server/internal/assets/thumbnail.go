@@ -53,7 +53,7 @@ func (s *Service) runThumbnail(ctx context.Context, job *jobs.Job) error {
 		return err
 	}
 
-	if err := s.store.SetDerivatives(ctx, a.ID, thumb, preview); err != nil {
+	if err := s.store.SetDerivatives(ctx, a.ID, thumb, preview, makeBlur(ctx, thumb)); err != nil {
 		return err
 	}
 	if err := jobs.Enqueue(ctx, s.db, jobs.NewJob{Type: JobClip, AssetID: &a.ID, Priority: timelinePriority(a.SortTime)}); err != nil {

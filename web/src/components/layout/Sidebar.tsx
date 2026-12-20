@@ -44,6 +44,7 @@ import {
   HIDDEN,
   LIBRARY,
   PEOPLE_PATH,
+  RATED,
   RATINGS,
   RECENT,
   PLACES_PATH,
@@ -59,6 +60,11 @@ import { t, brandTracking } from '@/i18n'
 import { EMBEDDED, withBase } from '@/lib/base'
 
 export const SETTINGS_PATH = '/settings'
+
+// iPad、iPhone 的 Safari 用系统自己的滚动：手指跟着走、有惯性、滑到头有回弹。下面手写的滚动（touch-action: none 加自己算距离）
+// 是给车机浏览器用的（它们会把右边的页面一起滚了），在 iPad 上反而跟手差、没有回弹，所以 Safari 上不用。
+// -webkit-touch-callout 只有 iOS、iPadOS 的 WebKit 认
+const NATIVE_TOUCH = typeof CSS !== 'undefined' && CSS.supports('-webkit-touch-callout', 'none')
 export const ACCOUNT_PATH = '/account'
 
 // Sidebar 是左侧分类菜单，像 macOS 的「照片」。窄屏上变成顶部一排可以横向滑动的标签。
@@ -118,7 +124,11 @@ export default function Sidebar({
   onUpload,
   hidden = false,
   contentRef,
+  open,
+  setOpen,
 }: {
+  open: boolean // 窄屏上菜单打开着
+  setOpen: (open: boolean) => void
   hidden?: boolean // 内嵌进 YesNAS 时在二级页面上收起来（见 PageHeader 的 BackContext）
   contentRef?: RefObject<HTMLElement | null> // 右边的内容区：菜单收起、回来时跟着平移
   path: string
@@ -178,7 +188,7 @@ export default function Sidebar({
   // 点按照常有效。菜单的滚动在这里自己做：按手指移动的距离滚，手一松再带一点惯性
   useEffect(() => {
     const aside = asideRef.current
-    if (!desktop || !aside) return
+    if (!desktop || !aside || NATIVE_TOUCH) return
     let y = 0
     let last = 0
     let speed = 0 // 像素 / 毫秒，往下滚为正
@@ -233,16 +243,15 @@ export default function Sidebar({
   }, [desktop])
   // 窄屏：顶上一条（标志、名字、☰），点 ☰ 从右边滑出整个菜单；点了菜单项、点外面、按 Esc、变成宽屏都收起。
   // 打开时后面的页面不跟着滚
-  const [open, setOpen] = useState(false)
   useEffect(() => {
     if (!open) return
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false)
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-  }, [open])
+  }, [open, setOpen])
   useEffect(() => {
     if (desktop) setOpen(false)
-  }, [desktop])
+  }, [desktop, setOpen])
   useEffect(() => {
     if (!open) return
     const { overflow } = document.documentElement.style
@@ -289,15 +298,18 @@ export default function Sidebar({
       // 两种状态下标志、上传按钮、每个菜单图标的位置都一样（行高固定、左边距一样），切换时图标不动。
       // 窄屏上压在页面的顶栏（z-35）上面，下拉菜单才不会被它挡住；这里不加磨砂，不然下拉卡片自己的磨砂不起作用
       className={cx(
-        'side sticky top-0 z-40 border-b border-divider bg-page/95 md:z-30 md:h-screen md:shrink-0 md:touch-none md:border-r md:border-b-0 md:bg-sidebar',
+        'side sticky top-0 z-40 border-divider bg-page/95 md:z-30 md:h-screen md:shrink-0 md:border-r md:border-b-0 md:bg-sidebar',
+        !EMBEDDED && 'border-b',
+        !NATIVE_TOUCH && 'md:touch-none',
         phase === 'leaving' && 'md:fixed! md:top-0 md:left-0',
         phase === 'gone' && 'hidden!',
         collapsed ? 'md:w-16' : 'md:w-60',
       )}
     >
       <Rail.Provider value={rail}>
-        {/* 窄屏顶上一条，和官网一样：标志、名字和一句介绍，右边后台任务和 ☰ */}
-        <div className="flex h-13 items-center gap-3 px-4 md:hidden">
+        {/* 窄屏顶上一条，和官网一样：标志、名字和一句介绍，右边后台任务和 ☰。
+            内嵌进 YesNAS 时没有这一条：☰ 在页面标题栏最右边（见 PageHeader 的 MenuContext） */}
+        <div className={cx('flex h-13 items-center gap-3 px-4 md:hidden', EMBEDDED && 'hidden')}>
           <a
             href={withBase(LIBRARY.path)}
             onClick={(e) => {
@@ -354,10 +366,19 @@ export default function Sidebar({
             open ? 'max-md:translate-x-0' : 'max-md:invisible max-md:translate-x-full',
           )}
         >
-          {/* 抽屉顶上：标志和名字，右边关闭 */}
-          <div className="flex h-16 shrink-0 items-center gap-2.5 pr-3 pl-5 md:hidden">
-            <Logo className="size-8 shrink-0 text-fg" />
-            <span className="text-[17px] font-bold">{t('万象')}</span>
+          {/* 抽屉顶上：标志和名字，右边关闭；内嵌进 YesNAS 时只有关闭，从 YesNAS 的顶栏下面开始 */}
+          <div
+            className={cx(
+              'flex shrink-0 items-center gap-2.5 pr-3 pl-5 md:hidden',
+              EMBEDDED ? 'mt-[var(--host-top,0px)] h-14' : 'h-16',
+            )}
+          >
+            {!EMBEDDED && (
+              <>
+                <Logo className="size-8 shrink-0 text-fg" />
+                <span className="text-[17px] font-bold">{t('万象')}</span>
+              </>
+            )}
             <button
               type="button"
               onClick={() => setOpen(false)}
@@ -406,7 +427,12 @@ export default function Sidebar({
           <div className="relative flex min-h-0 flex-1 flex-col">
             <nav
               ref={navRef}
-              className="flex min-h-0 flex-1 [scrollbar-width:none] flex-col gap-0.5 overflow-y-auto overscroll-contain px-3 md:touch-none"
+              className={cx(
+                'flex min-h-0 flex-1 [scrollbar-width:none] flex-col gap-0.5 overflow-y-auto overscroll-contain px-3',
+                !NATIVE_TOUCH && 'md:touch-none',
+                // 内嵌在 YesNAS 里：两边留 20px，图标和 YesNAS 顶栏的标志左边对齐，和下载应用一样
+                EMBEDDED && !rail && 'md:px-5',
+              )}
             >
               {/* 常用的一组：图库、相册、人物、足迹；「分类」：收藏、星级、视频，AI 自动分的类（风景、美食、动物、植物、截图、文档、证件）收在「更多」里；
               「整理」：最近添加、连拍、隐藏、删除 */}
@@ -435,7 +461,7 @@ export default function Sidebar({
               <div className="h-4 shrink-0 md:h-5" />
               <SectionLabel>{t('分类')}</SectionLabel>
               {viewItem(FAVORITES, Heart, stats?.favorites)}
-              <RatingRow path={path} stats={stats} navigate={go} />
+              {EMBEDDED ? viewItem(RATED, Star) : <RatingRow path={path} stats={stats} navigate={go} />}
               {viewItem(VIDEOS, Video)}
               {CATEGORY_VIEWS.filter((_, i) => !CATEGORIES[i].more).map((v) => viewItem(v, categoryIcon(v)))}
               <MoreCategories path={path} viewItem={viewItem} />
@@ -459,7 +485,7 @@ export default function Sidebar({
             </nav>
             <OverlayScrollbar target={navRef} className="hidden md:flex" />
           </div>
-          <div className={cx('side-foot pt-1 md:pb-3', rail ? 'px-3' : 'px-2.5')}>
+          <div className={cx('side-foot pt-1 md:pb-3', rail ? 'px-3' : 'px-2.5', EMBEDDED && !rail && 'md:px-5')}>
             {EMBEDDED ? (
               <EmbeddedFooter path={path} navigate={go} />
             ) : (
@@ -762,11 +788,9 @@ function SidebarUpload({ onFiles }: { onFiles: (files: FileList | File[]) => voi
 
 // ProfileCard 是菜单最下面一行：登录的人，小圆头像、名字（点了去「我的账号」），右边退出登录，
 // 管理员最右多一个齿轮去「系统设置」
-// EmbeddedFooter 是内嵌进 YesNAS 时菜单最底下：账号、退出都在 YesNAS 里，这里只给管理员留「系统设置」（AI 服务这些）
-function EmbeddedFooter({ path, navigate }: { path: string; navigate: (to: string) => void }) {
-  const { user, guest } = useCurrentUser()
-  if (guest || !user.is_admin) return null
-  return <NavItem href={SETTINGS_PATH} label={t('系统设置')} icon={Settings} active={path === SETTINGS_PATH} navigate={navigate} />
+// EmbeddedFooter 是内嵌进 YesNAS 时菜单最底下：账号、退出、设置都在 YesNAS 里（「我的」里的照片来源、系统设置里的相册），这里什么都不放
+function EmbeddedFooter(_: { path: string; navigate: (to: string) => void }) {
+  return null
 }
 
 function ProfileCard({ path, onAccount, onSettings }: { path: string; onAccount: () => void; onSettings: () => void }) {

@@ -3,16 +3,18 @@ package jobs
 import (
 	"database/sql"
 	"net/http"
+	"slices"
 
 	"github.com/wanmory/wanmory/server/internal/httpx"
 )
 
 type Handler struct {
-	db *sql.DB
+	db  *sql.DB
+	off func(jobType string) bool // 关掉了的任务类型，不算进进度（见 Worker.SetOff）
 }
 
-func NewHandler(db *sql.DB) *Handler {
-	return &Handler{db: db}
+func NewHandler(db *sql.DB, off func(jobType string) bool) *Handler {
+	return &Handler{db: db, off: off}
 }
 
 func (h *Handler) Routes(mux *http.ServeMux) {
@@ -72,7 +74,7 @@ func (h *Handler) active(w http.ResponseWriter, r *http.Request) {
 				SELECT count(*) FILTER (WHERE status IN ('done', 'failed')) AS jobs,
 				       count(*) FILTER (WHERE status = 'failed') AS failed
 				FROM j WHERE status IN ('done', 'failed') AND finished_at >= act.since
-			) d`, g.Types,
+			) d`, slices.DeleteFunc(slices.Clone(g.Types), h.off),
 		).Scan(&remainingJobs, &doneJobs, &photos, &a.Failed, &recentDone, &recentSpan)
 		if err != nil {
 			httpx.InternalError(w, err)

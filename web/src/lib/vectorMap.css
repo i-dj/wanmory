@@ -1,0 +1,27 @@
+/* 放进 YesNAS 的地图（见 vectorMap.ts）：署名和放大、缩小按钮跟着深浅色，不是 Leaflet 默认的白块。
+   leaflet.css 不在 Tailwind 的 layer 里，这里也不放进去，才盖得过它 */
+.map-frame .leaflet-control-attribution {
+  background: color-mix(in srgb, var(--color-surface) 70%, transparent);
+  color: var(--color-muted);
+  font-size: 10px;
+  line-height: 1.4;
+  padding: 1px 5px;
+  border-top-left-radius: 6px;
+}
+.map-frame .leaflet-control-attribution a {
+  color: inherit;
+}
+.map-frame .leaflet-control-zoom {
+  overflow: hidden;
+  border: 1px solid var(--color-line);
+  border-radius: 8px;
+}
+.map-frame .leaflet-control-zoom a {
+  background: var(--color-surface);
+  border-color: var(--color-line);
+  color: var(--color-fg);
+}
+.map-frame .leaflet-control-zoom a.leaflet-disabled {
+  color: var(--color-muted);
+  opacity: 1;
+}

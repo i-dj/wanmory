@@ -7,7 +7,7 @@ import { TrackPlayer, trackFor } from '@/lib/musicLibrary'
 import { eyeTransform, type Frame } from '@/lib/timelapse'
 import { showAlert } from '@/lib/dialog'
 import { t as tr } from '@/i18n'
-import { BASE, useImmersive } from '@/lib/base'
+import { BASE, EMBEDDED, useImmersive } from '@/lib/base'
 import { useKeepAwake } from '@/lib/keepAwake'
 import { useSystemClose } from '@/lib/systemClose'
 
@@ -213,13 +213,18 @@ export default function GrowthTimelapse({
         </span>
         <div className="ml-auto flex items-center gap-2">
           {recording ? (
-            <span className="flex items-center gap-2 rounded-full bg-black/50 px-4 py-2 text-body backdrop-blur-xl">
+            <span
+              className={cx(
+                'flex items-center gap-2 rounded-full bg-black/50 px-4 py-2 text-body backdrop-blur-xl',
+                EMBEDDED && 'h-11',
+              )}
+            >
               <span className="size-2.5 animate-pulse rounded-full bg-red-500" />
               {tr('正在录制，放完自动保存…')}
             </span>
           ) : (
             <>
-              <div className="flex rounded-full bg-white/15 p-1 backdrop-blur-xl">
+              <div className={cx('flex rounded-full bg-white/15 p-1 backdrop-blur-xl', EMBEDDED && 'h-11')}>
                 {(Object.keys(SPEEDS) as Speed[]).map((s) => (
                   <button
                     key={s}

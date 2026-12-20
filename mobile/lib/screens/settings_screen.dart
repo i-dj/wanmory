@@ -56,6 +56,14 @@ class SettingsScreen extends ConsumerWidget {
                 value: s.wifiOnly,
                 onChanged: s.enabled ? b.setWifiOnly : null,
               ),
+              _NameRow(
+                icon: Icons.phone_iphone_rounded,
+                title: t('备份名称'),
+                subtitle: t('照片会存到服务器上这个名字的文件夹和相册里；几部手机各起一个名字，就分开放'),
+                value: s.deviceName,
+                hint: t('例如：我的手机备份'),
+                onChanged: b.setDeviceName,
+              ),
             ],
           ),
           const SizedBox(height: 16),
@@ -230,6 +238,88 @@ class _SwitchRow extends StatelessWidget {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A row that shows a name and lets you change it in a small dialog.
+class _NameRow extends StatelessWidget {
+  const _NameRow({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.value,
+    required this.hint,
+    required this.onChanged,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final String value;
+  final String hint;
+  final ValueChanged<String> onChanged;
+
+  Future<void> _edit(BuildContext context) async {
+    final controller = TextEditingController(text: value);
+    final name = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(title),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          maxLength: 40,
+          decoration: InputDecoration(hintText: hint),
+          onSubmitted: (v) => Navigator.pop(context, v),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: Text(t('取消'))),
+          TextButton(onPressed: () => Navigator.pop(context, controller.text), child: Text(t('好'))),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (name != null) onChanged(name);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return InkWell(
+      borderRadius: BorderRadius.circular(24),
+      onTap: () => _edit(context),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
+        child: Row(
+          children: [
+            _IconTile(icon),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title, style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w500)),
+                  const SizedBox(height: 3),
+                  Text(
+                    value.isEmpty ? hint : value,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: value.isEmpty ? scheme.onSurfaceVariant : scheme.primary,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    subtitle,
+                    style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant, height: 1.45),
+                  ),
+                ],
+              ),
+            ),
+            Icon(Icons.chevron_right_rounded, color: scheme.onSurfaceVariant),
+          ],
         ),
       ),
     );

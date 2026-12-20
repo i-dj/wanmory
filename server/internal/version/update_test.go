@@ -59,6 +59,7 @@ func TestFeedThenGitHub(t *testing.T) {
 		t.Fatalf("官方仓库应该先问官网：%q", u.feed)
 	}
 	u.feed, u.github, u.notes = feed.URL, gh.URL, notes.URL
+	u.center = notes.URL // 发布中心 404（还没在那里发布过）：照旧按官网和 GitHub
 
 	list, _, err := u.get(context.Background(), false)
 	if err != nil || len(list) != 2 || list[0].Version != "0.6.2" || list[0].Translations["ja"][0] != "ビー" || ghHits != 0 {

@@ -136,10 +136,10 @@ def load_clip(name: str):
         from .clip import ClipModel
 
         return ClipModel(name)
-    from .clip_onnx import ClipOnnx
+    from .clip_onnx import ClipOnnx, ClipstralOnnx
 
     model_files.onnx_model(name)
-    return ClipOnnx(name)
+    return ClipstralOnnx(name) if name in model_files.ONNX_ONLY else ClipOnnx(name)
 
 
 def ocr_model():
@@ -156,7 +156,7 @@ def ocr_model():
 
 def ready_clip(name: str):
     """请求里用的 CLIP 模型：还没加载好就在后台加载，这次先回 503，后端过一会儿再来（不算失败）"""
-    if name not in model_files.CLIP_REPOS:
+    if name not in model_files.CLIP_MODELS:
         raise HTTPException(status_code=400, detail=f"不认识的 CLIP 模型：{name}")
     touch(f"clip:{name}")
     with _clip_lock:
@@ -258,7 +258,7 @@ def models() -> dict:
         },
         "clip": {
             "default": DEFAULT_CLIP_MODEL,
-            "available": ["chinese-clip-vit-h-14", "chinese-clip-vit-l-14", "chinese-clip-vit-b-16"],
+            "available": model_files.CLIP_MODELS,
             "loaded": sorted(_clip_models),
         },
     }

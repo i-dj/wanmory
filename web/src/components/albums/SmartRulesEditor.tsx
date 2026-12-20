@@ -2,10 +2,11 @@ import Tooltip from '@/components/ui/Tooltip'
 import { ArrowUpDown, Check, ChevronDown, Plus, X } from 'lucide-react'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { menuItemClass } from '@/components/ui/Popover'
+import { choiceClass, menuItemClass, menuPad } from '@/components/ui/Popover'
 import Select from '@/components/ui/Select'
 import { useAnchorPosition } from '@/hooks/useAnchorPosition'
 import { type Album, fieldValues, type SmartRule, type SmartRules } from '@/lib/api'
+import { EMBEDDED } from '@/lib/base'
 import { cx } from '@/lib/cx'
 import {
   defaultRule,
@@ -446,7 +447,11 @@ function TagInput({
             role="listbox"
             aria-multiselectable="true"
             style={position}
-            className="popover-card glass-menu fixed z-60 overflow-y-auto rounded-panel p-1"
+            className={cx(
+              'popover-card glass-menu fixed z-60 overflow-y-auto rounded-panel',
+              menuPad,
+              EMBEDDED && 'space-y-1',
+            )}
           >
             {items.map((o, i) => {
               const checked = has(o)
@@ -459,11 +464,18 @@ function TagInput({
                   onMouseDown={(e) => e.preventDefault()} // 不让输入框失焦，免得没打完的字先被加成标签
                   onMouseEnter={() => setActive(i)}
                   onClick={() => toggle(o)}
-                  className={cx(menuItemClass, 'gap-2 pr-4 pl-2', i === active && 'bg-fg/[0.07]')}
+                  className={cx(
+                    menuItemClass,
+                    EMBEDDED
+                      ? choiceClass(checked, i === active)
+                      : cx('gap-2 pr-4 pl-2', i === active && 'bg-fg/[0.07]'),
+                  )}
                 >
-                  <span className="flex size-4 shrink-0 items-center justify-center">
-                    {checked && <Check className="size-4 text-accent" strokeWidth={2.6} />}
-                  </span>
+                  {!EMBEDDED && (
+                    <span className="flex size-4 shrink-0 items-center justify-center">
+                      {checked && <Check className="size-4 text-accent" strokeWidth={2.6} />}
+                    </span>
+                  )}
                   <span className={cx('min-w-0 flex-1 truncate', checked && 'font-medium')}>{o}</span>
                 </button>
               )

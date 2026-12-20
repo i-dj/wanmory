@@ -274,8 +274,8 @@ docker compose ps        # kiểm tra cả bốn dịch vụ đều running / he
         ],
         [
           '`WANMORY_REGISTRY`',
-          'ghcr.io/i-dj',
-          'Kho image. Đổi sang bản sao truy cập được nếu ghcr.io chậm hoặc bị chặn.',
+          'docker.io/yuzbit',
+          'Kho image. Đổi sang bản sao truy cập được nếu Docker Hub chậm hoặc bị chặn.',
         ],
         ['`WANMORY_VERSION`', 'latest', 'Phiên bản cần cài, ví dụ `0.4.1`. Màn hình chào hiện phiên bản sẽ cài.'],
       ],
@@ -492,7 +492,7 @@ services:
   # ── Backend: chương trình Go có nhúng ứng dụng web ───────────────
   # Phụ trách API, tải lên (tus), điều phối tác vụ, ảnh thu nhỏ, phân quyền; khởi động là tự di chuyển cơ sở dữ liệu
   server:
-    image: \${WANMORY_REGISTRY:-ghcr.io/i-dj}/wanmory-server:\${WANMORY_VERSION:-latest}
+    image: \${WANMORY_REGISTRY:-docker.io/yuzbit}/wanmory-server:\${WANMORY_VERSION:-latest}
     environment:
       DATABASE_URL: postgres://wanmory:\${WANMORY_DB_PASSWORD:-wanmory}@postgres:5432/wanmory
       WANMORY_ML_URL: http://ml:3003         # địa chỉ dịch vụ AI tích hợp; dịch vụ AI từ xa cấu hình trong «Cài đặt AI» trên web
@@ -515,7 +515,7 @@ services:
   # ── Phát tên miền nội bộ (mDNS) ──────────────────────────────────
   # Cùng image với server, chỉ chạy lệnh con mdns, phát wanmory.local (đổi được trên web)
   mdns:
-    image: \${WANMORY_REGISTRY:-ghcr.io/i-dj}/wanmory-server:\${WANMORY_VERSION:-latest}
+    image: \${WANMORY_REGISTRY:-docker.io/yuzbit}/wanmory-server:\${WANMORY_VERSION:-latest}
     command: ["mdns"]
     network_mode: host                       # bắt buộc dùng mạng của máy chủ mới gửi nhận được multicast trong mạng nội bộ
     environment:
@@ -528,7 +528,7 @@ services:
   # ── Dịch vụ AI tích hợp: FastAPI + ONNX Runtime, chỉ dùng CPU ────
   # Không trạng thái, chỉ nhận ảnh xem trước từ server rồi trả về khuôn mặt, vector, chữ; không mở cổng
   ml:
-    image: \${WANMORY_REGISTRY:-ghcr.io/i-dj}/wanmory-ml:\${WANMORY_VERSION:-latest}
+    image: \${WANMORY_REGISTRY:-docker.io/yuzbit}/wanmory-ml:\${WANMORY_VERSION:-latest}
     volumes:
       - \${WANMORY_MODELS_DIR:-./models}:/models  # lưu bền tệp mô hình, tạo lại container không phải tải lại
     environment:
@@ -561,8 +561,8 @@ volumes:
         ['`WANMORY_VERSION`', 'latest', 'Thẻ image, có thể cố định một phiên bản cụ thể để chủ động nhịp nâng cấp.'],
         [
           '`WANMORY_REGISTRY`',
-          'ghcr.io/i-dj',
-          'Địa chỉ kho image. Không vào được ghcr.io thì thay bằng kho khác dùng được.',
+          'docker.io/yuzbit',
+          'Địa chỉ kho image. Không vào được Docker Hub thì thay bằng kho khác dùng được.',
         ],
         [
           '`WANMORY_DATA_DIR`',

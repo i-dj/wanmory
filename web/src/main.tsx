@@ -5,8 +5,11 @@ import '@fontsource-variable/plus-jakarta-sans'
 import '@fontsource-variable/inter'
 import './index.css'
 import { initI18n } from '@/i18n'
+import { EMBEDDED } from '@/lib/base'
 import { initTheme } from '@/lib/theme'
+import { watchErrors } from '@/lib/report'
 
+watchErrors()
 initTheme()
 
 // 先加载好界面语言的翻译表，再加载应用（有些文字在模块加载时就要翻译好，见 i18n/index.ts）
@@ -16,6 +19,7 @@ void initI18n().then(async () => {
     import('@/components/auth/AuthGate'),
     import('@/components/ui/AlertHost'),
   ])
+  if (EMBEDDED) (await import('@/lib/hostUploads')).connectHostUploads()
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
       <AuthGate>

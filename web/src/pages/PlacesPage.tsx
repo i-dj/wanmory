@@ -1,5 +1,5 @@
 import PageHeader from '@/components/layout/PageHeader'
-import { MapPinned } from 'lucide-react'
+import { MapPin, MapPinned } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import WorldFootprint from '@/components/photos/WorldFootprint'
 import { FilterMenu } from '@/components/photos/ViewMenus'
@@ -8,14 +8,17 @@ import Segmented from '@/components/ui/Segmented'
 import { useLookups } from '@/hooks/useLookups'
 import { usePersisted } from '@/hooks/usePersisted'
 import { assetPoints, assetThumbUrl } from '@/lib/api'
-import EmptyState from '@/components/ui/EmptyState'
+import EmptyState, { EMPTY_BUTTON, PIN_TONE } from '@/components/ui/EmptyState'
+import { goAddLocation } from '@/lib/addLocation'
+import { EMBEDDED } from '@/lib/base'
+import { useCurrentUser } from '@/lib/session'
 import { cx } from '@/lib/cx'
 import { formatCoords, formatMonthSpan } from '@/lib/format'
 import { matchPoint, setFootprintFilter, useFootprintFilter } from '@/lib/footprintFilter'
 import { cityInfo, peekCityInfo, type CityInfo, useMapsEnabled } from '@/lib/geo'
 import { type City, cityFilter, citySpec, groupByCity, mergeCities } from '@/lib/places'
 import type { Point } from '@/lib/pins'
-import { cityPath } from '@/lib/views'
+import { cityPath, LIBRARY } from '@/lib/views'
 import { t } from '@/i18n'
 
 type Mode = 'map' | 'grid'
@@ -29,6 +32,7 @@ const MODE_KEY = 'wanmory.places.view' // 上次选的是地图还是网格
 // 地图是一张平铺的世界地图，去过的国家暖色，照片钉在拍的地方、写上城市和国家；放大后换成街道地图，钉子越分越细（见 WorldFootprint）；
 // 网格是每个城市一个相册（名字和去的月份，张数点进去再看），去过几个国家就按国家分组，只去过一个国家就按省（州）分组
 export default function PlacesPage({ navigate }: { navigate: (to: string) => void }) {
+  const { guest } = useCurrentUser()
   const mapsOn = useMapsEnabled()
   const [mode, setMode] = usePersisted<Mode>(MODE_KEY, (v) => MODES.find((m) => m.value === v)?.value ?? 'map')
 
@@ -87,7 +91,11 @@ export default function PlacesPage({ navigate }: { navigate: (to: string) => voi
           />
         }
         subtitle={count ? summary(countryCount, merged.length, count) : ''}
-        right={<Segmented label={t('显示方式')} segments={MODES} value={mode} onChange={setMode} />}
+        right={
+          !(EMBEDDED && all?.length === 0) && (
+            <Segmented toolbar label={t('显示方式')} segments={MODES} value={mode} onChange={setMode} />
+          )
+        }
       />
       {error && (
         <p className="mt-6 text-body text-danger">
@@ -98,9 +106,25 @@ export default function PlacesPage({ navigate }: { navigate: (to: string) => voi
 
       {points && points.length === 0 && (
         <EmptyState
-          icon={MapPinned}
-          title={all?.length ? t('没有符合筛选的照片') : t('还没有带地点的照片')}
-          hint={all?.length ? undefined : t('手机拍照时打开定位，照片里就会记下拍摄地点。')}
+          icon={EMBEDDED ? MapPin : MapPinned}
+          tone={PIN_TONE}
+          solid
+          title={all?.length ? t('没有符合筛选的照片') : EMBEDDED ? t('还没有足迹') : t('还没有带地点的照片')}
+          hint={
+            all?.length
+              ? undefined
+              : EMBEDDED
+                ? t('为照片添加拍摄地点，就能在地图上查看足迹。')
+                : t('手机拍照时打开定位，照片里就会记下拍摄地点。')
+          }
+          action={
+            !all?.length &&
+            !guest && (
+              <button type="button" onClick={() => goAddLocation(navigate, LIBRARY.path)} className={EMPTY_BUTTON}>
+                {t('添加地点')}
+              </button>
+            )
+          }
         />
       )}
       {/* 在线地图开没开还没读到时先不画：读到前后 online 变了，地图会整个重建，看着像闪两下 */}

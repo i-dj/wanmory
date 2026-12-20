@@ -1,6 +1,8 @@
 import { FolderUp, Upload } from 'lucide-react'
 import { type RefObject, useEffect, useRef } from 'react'
 import Tooltip from '@/components/ui/Tooltip'
+import { EMBEDDED } from '@/lib/base'
+import { cx } from '@/lib/cx'
 import { t } from '@/i18n'
 
 // 选文件窗口里能选的：和服务器支持的扩展名一致（server/internal/assets/ingest.go 的 supportedExts）。
@@ -60,7 +62,11 @@ export default function UploadButton({ onFiles }: { onFiles: (files: FileList | 
           type="button"
           aria-label={t('上传文件夹')}
           onClick={() => openFilePicker(folder.current)}
-          className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg border border-line bg-fg/[0.04] text-fg transition-colors hover:bg-fg/[0.08]"
+          // 内嵌时手机上不放：手机选不了文件夹，地方留给标题
+          className={cx(
+            'inline-flex size-9 shrink-0 items-center justify-center rounded-lg border border-line bg-fg/[0.04] text-fg transition-colors hover:bg-fg/[0.08]',
+            EMBEDDED && 'max-sm:hidden',
+          )}
         >
           <FolderUp className="size-4" strokeWidth={2} />
         </button>
@@ -68,11 +74,13 @@ export default function UploadButton({ onFiles }: { onFiles: (files: FileList | 
       <FolderInput ref={folder} onFiles={onFiles} />
       <button
         type="button"
+        aria-label={t('上传')}
         onClick={() => openFilePicker(input.current)}
         className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-line bg-fg/[0.04] px-3.5 text-body font-medium whitespace-nowrap text-fg transition-colors hover:bg-fg/[0.08] disabled:cursor-not-allowed disabled:opacity-40"
       >
         <Upload className="size-4" strokeWidth={2} />
-        {t('上传')}
+        {/* 内嵌进 YesNAS 时手机上只有图标，给左边的标题让地方 */}
+        <span className={cx(EMBEDDED && 'max-sm:hidden')}>{t('上传')}</span>
       </button>
       <input
         ref={input}

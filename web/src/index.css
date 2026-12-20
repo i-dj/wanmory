@@ -70,6 +70,15 @@
     'Microsoft YaHei', sans-serif;
 }
 
+/* 卡片里的留白，全站一样，也和 YesNAS 的卡片一样：上下 14px，左右 16px，宽屏 20px。
+   卡片和标题栏、整行的列表都用它，标题离卡片上边的距离就处处相同 */
+@utility card-pad {
+  @apply px-4 py-3.5 md:px-5;
+}
+@utility card-px {
+  @apply px-4 md:px-5;
+}
+
 @layer base {
   /* 深色主题：设置里选了深色（或者跟随系统、系统是深色）时加在 <html> 上，见 lib/theme.ts。
      大图查看器、幻灯片也用它，不管选的是什么主题都是深色，照片在黑底上看着最准 */
@@ -478,7 +487,7 @@ main[data-enter='b'] header.glass-bar ~ :not(.page-title) {
     outline: none;
   }
   /* 深色主题下底图反色成深色（选了深色主题，或者大图查看器这种总是深色的地方） */
-  .theme-dark .map-frame .leaflet-tile-pane {
+  .theme-dark .map-frame .leaflet-tile-pane > .leaflet-layer {
     filter: invert(1) hue-rotate(180deg) brightness(0.95) contrast(0.85) saturate(0.8);
   }
   /* 「足迹」的「地图」（WorldFootprint，Leaflet）。整个世界时是各国轮廓：浅色主题米白底、浅灰陆地，深色主题深蓝灰，
@@ -921,23 +930,24 @@ main[data-enter='b'] header.glass-bar ~ :not(.page-title) {
 /* 内嵌进 YesNAS（<html> 上有 embedded 类，见 lib/base.ts、main.tsx）：颜色、字体换成 YesNAS 的，
    深浅跟着 YesNAS 走（见 lib/theme.ts）。只换变量的值，组件不用改 */
 :root.embedded {
-  --font-sans: 'Inter Variable', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Helvetica Neue', 'Microsoft YaHei', sans-serif;
-  --color-page: #fbfbfd;
-  --color-sidebar: #fbfbfd;
+  --font-sans:
+    'Inter Variable', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Helvetica Neue', 'Microsoft YaHei', sans-serif;
+  --color-page: #fafafa;
+  --color-sidebar: #fafafa;
   --color-surface: #ffffff;
   --color-well: #ffffff;
-  --color-fg: #1d1d1f;
-  --color-muted: #86868b;
-  --color-line: #ececf0;
-  --color-line-strong: #dcdce1;
-  --color-divider: #ececf0;
-  --color-accent: #0071e3;
-  --color-accent-soft: #e6f0fc;
-  --color-select: #0071e3;
+  --color-fg: #171717;
+  --color-muted: #666666;
+  --color-line: #ebebeb;
+  --color-line-strong: #c9c9c9;
+  --color-divider: #ebebeb;
+  --color-accent: #006bff;
+  --color-accent-soft: #e5f0ff;
+  --color-select: #006bff;
   --color-on-accent: #ffffff;
-  --color-nav-active: #f0f0f3;
-  --color-nav-active-fg: #1d1d1f;
-  --color-nav-fg: #1d1d1f;
+  --color-nav-active: #ebebeb;
+  --color-nav-active-fg: #171717;
+  --color-nav-fg: #171717;
   --color-danger: #e5484d;
   --color-ok: #28a46e;
   --color-warn: #c27a3e;
@@ -956,10 +966,16 @@ main[data-enter='b'] header.glass-bar ~ :not(.page-title) {
   top: var(--host-top, 0px);
 }
 :root.embedded .glass-bar.sticky {
-  top: calc(var(--host-top, 0px) + 3.25rem);
+  top: var(--host-top, 0px);
 }
 :root.embedded .below-host {
   top: var(--host-top, 0px); /* 贴着窗口上沿的（时间线、信息栏）：从 YesNAS 顶栏下面开始 */
+}
+:root.embedded .below-host.right-0 {
+  right: var(--lock-gap, 0px); /* 弹窗打开、滚动条收起来时停在原处（见 lib/scrollLock.ts） */
+}
+:root.embedded .selection-bar {
+  margin-left: calc(var(--lock-gap, 0px) / -2);
 }
 :root.embedded section.h-dvh {
   height: calc(100dvh - var(--host-top, 0px));
@@ -968,17 +984,14 @@ main[data-enter='b'] header.glass-bar ~ :not(.page-title) {
   :root.embedded aside.sticky {
     height: calc(100vh - var(--host-top, 0px));
   }
-  :root.embedded .glass-bar.sticky {
-    top: var(--host-top, 0px);
-  }
 }
 
 /* 内嵌时左侧菜单的样子照着 YesNAS「文件」页的左栏：14px 常规字、16px 图标、36px 的行、灰字白选中、同一种选中底色；
    菜单在栏里左右留一样宽（和原来一样居中） */
 :root.embedded {
-  --side-sub: #86868b;
-  --side-on: rgb(60 60 67 / 0.06);
-  --side-hover: rgb(60 60 67 / 0.04);
+  --side-sub: #4d4d4d;
+  --side-on: #ebebeb;
+  --side-hover: rgb(23 23 23 / 0.04);
   /* 滚动条也用 YesNAS 的颜色（细的、和背景同一色系），不用系统那种浅灰粗条 */
   --side-thumb: #d6d6db;
   --side-thumb-hover: #bdbdc4;
@@ -990,6 +1003,31 @@ main[data-enter='b'] header.glass-bar ~ :not(.page-title) {
 :root.embedded.theme-dark .glass-menu,
 :root.embedded .theme-dark .glass-menu {
   box-shadow: 0 12px 32px rgb(0 0 0 / 0.45);
+}
+/* 所有菜单、下拉列表、弹出的小卡片：半透明磨砂，后面的照片模糊着透出来，和 YesNAS 的「系统监控」面板（.panel）一样 */
+:root.embedded .glass-menu {
+  background: color-mix(in srgb, var(--color-surface) 85%, transparent);
+  backdrop-filter: blur(24px) saturate(1.5);
+  border-color: var(--color-line);
+}
+/* 只写 backdrop-filter，-webkit- 的由打包时自动加：两个都手写时打包只留下 -webkit- 的，Chrome 不认，就没有模糊。
+   选择栏、页面顶栏上面写了两个，这里给内嵌的补上 */
+:root.embedded .frost::before {
+  backdrop-filter: blur(28px) saturate(1.9);
+}
+:root.embedded .glass-bar::before {
+  backdrop-filter: blur(30px) saturate(1.8);
+}
+/* 手机上选择栏按钮弹出的菜单和整条栏的右边对齐：按钮离窗口边太近，居中会伸出去 */
+@media (width < 40rem) {
+  :root.embedded .selection-bar div:has(> [role='menu']) {
+    position: static;
+  }
+  :root.embedded .selection-bar [role='menu'] {
+    left: auto;
+    right: 0;
+    translate: none;
+  }
 }
 :root.embedded .glass-dialog {
   box-shadow: 0 24px 60px rgb(0 0 0 / 0.22);
@@ -1062,6 +1100,7 @@ main[data-enter='b'] header.glass-bar ~ :not(.page-title) {
   :root.embedded aside.side .side-row.bg-nav-active {
     background: var(--side-on);
     color: var(--color-fg);
+    font-weight: 500;
   }
   :root.embedded aside.side .side-row > svg {
     width: 16px;
@@ -1119,4 +1158,39 @@ html {
   touch-action: pan-x pan-y;
   /* 滚动条的位置一直留着，内容出来后冒出滚动条时页面不会往左挪 */
   scrollbar-gutter: stable;
+}
+
+/* 图钉跨了几个国家时弹出的菜单：一行一个国家，右边是张数。
+   不放进 @layer：Leaflet 自己的样式不在层里，放进层里会被它的白底、深色字压过 */
+.country-popup .leaflet-popup-content-wrapper {
+  padding: 4px;
+  border-radius: var(--radius-panel);
+  background: var(--color-surface);
+  color: var(--color-fg);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.3);
+}
+.country-popup .leaflet-popup-content {
+  margin: 0;
+  min-width: 150px;
+}
+.country-popup .leaflet-popup-tip {
+  background: var(--color-surface);
+}
+.country-menu button {
+  display: flex;
+  width: 100%;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  font: 14px/1.4 var(--font-sans);
+  text-align: left;
+  cursor: pointer;
+}
+.country-menu button:hover {
+  background: color-mix(in srgb, var(--color-fg) 8%, transparent);
+}
+.country-menu button span:last-child {
+  color: var(--color-muted);
+  font-variant-numeric: tabular-nums;
 }

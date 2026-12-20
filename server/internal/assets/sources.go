@@ -10,7 +10,9 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -35,31 +37,50 @@ var ErrSourceRefused = errors.New("不能把这个文件夹添加为照片来源
 
 // Source 是一个照片来源
 type Source struct {
-	ID         uuid.UUID  `json:"id"`
-	OwnerID    uuid.UUID  `json:"owner_id"`
-	Path       string     `json:"path"`      // 容器里的路径
-	HostPath   string     `json:"host_path"` // 选的时候的路径，显示用
-	Label      string     `json:"label"`
-	Enabled    bool       `json:"enabled"`
-	ReadOnly   bool       `json:"read_only"`
-	LastScanAt *time.Time `json:"last_scan_at"`
-	LastError  string     `json:"last_error"`
-	Photos     int        `json:"photos"`
-	CreatedAt  time.Time  `json:"created_at"`
+	ID         uuid.UUID   `json:"id"`
+	OwnerID    uuid.UUID   `json:"owner_id"`
+	Path       string      `json:"path"`      // 容器里的路径
+	HostPath   string      `json:"host_path"` // 选的时候的路径，显示用
+	Label      string      `json:"label"`
+	Enabled    bool        `json:"enabled"`
+	ReadOnly   bool        `json:"read_only"`
+	LastScanAt *time.Time  `json:"last_scan_at"`
+	LastError  string      `json:"last_error"`
+	Photos     int         `json:"photos"` // 照片和视频一共多少
+	Videos     int         `json:"videos"` // 其中的视频
+	Bytes      int64       `json:"bytes"`
+	CreatedAt  time.Time   `json:"created_at"`
+	Auto       bool        `json:"auto"` // 相册自动登记的（成员的「照片」文件夹），不能移除
+	Move       *SourceMove `json:"move"` // 正在移动位置（见 move.go），没有时是 null
+
+	homeMoved bool // 「照片」文件夹被移到了别处，不再以 YesNAS 给的位置为准
 }
 
-const sourceColumns = `s.id, s.owner_id, s.path, s.host_path, s.label, s.enabled, s.read_only, s.last_scan_at, s.last_error, s.created_at,
-	(SELECT count(*) FROM assets a WHERE a.source_id = s.id AND a.deleted_at IS NULL)`
+const sourceColumns = `s.id, s.owner_id, s.path, s.host_path, s.label, s.enabled, s.read_only, s.last_scan_at, s.last_error, s.created_at, s.auto,
+	s.home_moved, s.move_from, s.move_from_host, s.move_paused, s.move_error, s.move_files, s.move_files_total, s.move_bytes, s.move_bytes_total,
+	(SELECT count(*) FROM assets a WHERE a.source_id = s.id AND a.deleted_at IS NULL),
+	(SELECT count(*) FROM assets a WHERE a.source_id = s.id AND a.deleted_at IS NULL AND a.type = 'video'),
+	(SELECT COALESCE(sum(a.file_size), 0) FROM assets a WHERE a.source_id = s.id AND a.deleted_at IS NULL)`
 
 func scanSourceRow(row interface{ Scan(...any) error }) (*Source, error) {
 	var src Source
+	var from *string
+	var m SourceMove
 	err := row.Scan(&src.ID, &src.OwnerID, &src.Path, &src.HostPath, &src.Label, &src.Enabled, &src.ReadOnly,
-		&src.LastScanAt, &src.LastError, &src.CreatedAt, &src.Photos)
+		&src.LastScanAt, &src.LastError, &src.CreatedAt, &src.Auto,
+		&src.homeMoved, &from, &m.From, &m.Paused, &m.Error, &m.Files, &m.FilesTotal, &m.Bytes, &m.BytesTotal, &src.Photos, &src.Videos, &src.Bytes)
+	if from != nil {
+		m.from = *from
+		src.Move = &m
+	}
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
 	return &src, err
 }
+
+// homing 记着正在后台登记「照片」文件夹的人，免得每次刷新都再开一个
+var homing sync.Map
 
 // ListSources 是 user 自己添加的来源（别人的不给看，管理员也一样）
 func (s *Store) ListSources(ctx context.Context, user uuid.UUID) ([]*Source, error) {
@@ -102,21 +123,32 @@ func (s *Store) enabledSources(ctx context.Context) ([]*Source, error) {
 	return out, rows.Err()
 }
 
-// AddSource 添加一个来源。同一个人不能添加互相包含的两个文件夹（会重复导入）
+// AddSource 添加一个来源。已经包含在自己别的来源里的不能再添加；里面有自己别的来源的可以（例如整个系统盘），
+// 扫描时跳过那几个（见 nested），不会重复导入
 func (s *Store) AddSource(ctx context.Context, owner uuid.UUID, path, hostPath, label string, readOnly bool) (*Source, error) {
+	return s.addSource(ctx, owner, path, hostPath, label, readOnly, false)
+}
+
+func (s *Store) addSource(ctx context.Context, owner uuid.UUID, path, hostPath, label string, readOnly, auto bool) (*Source, error) {
 	mine, err := s.ListSources(ctx, owner)
 	if err != nil {
 		return nil, err
 	}
 	for _, m := range mine {
-		if within(m.Path, path) || within(path, m.Path) {
-			return nil, fmt.Errorf("%w：和已经添加的「%s」重叠", ErrSourceRefused, m.Label)
+		a, b := s.real(m.Path), s.real(path)
+		switch {
+		case a == b:
+			return nil, fmt.Errorf("%w：已经添加过了", ErrSourceRefused)
+		case within(a, b):
+			return nil, fmt.Errorf("%w：已经包含在「%s」里了", ErrSourceRefused, m.Label)
+		case auto && within(b, a):
+			return nil, fmt.Errorf("%w：里面已经有「%s」", ErrSourceRefused, m.Label)
 		}
 	}
 	var id uuid.UUID
 	if err := s.db.QueryRowContext(ctx, `
-		INSERT INTO sources (owner_id, path, host_path, label, read_only) VALUES ($1, $2, $3, $4, $5) RETURNING id`,
-		owner, path, hostPath, label, readOnly).Scan(&id); err != nil {
+		INSERT INTO sources (owner_id, path, host_path, label, read_only, auto) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+		owner, path, hostPath, label, readOnly, auto).Scan(&id); err != nil {
 		return nil, err
 	}
 	return s.GetSource(ctx, owner, id)
@@ -201,7 +233,37 @@ func (s *Store) finishScan(ctx context.Context, source uuid.UUID, scanErr string
 }
 
 // SetHostAccess 设置向 YesNAS 问权限的办法和宿主机路径到容器路径的对应
-func (s *Service) SetHostAccess(c HostChecker, mounts []Mount) { s.hostCheck, s.hostMounts = c, mounts }
+func (s *Service) SetHostAccess(c HostChecker, mounts []Mount) {
+	s.hostCheck, s.hostMounts, s.store.mounts = c, mounts, mounts
+}
+
+// real 是容器里的路径在宿主机上的位置：同一个文件夹可能从两个挂载都看得到，比较时要用这个
+func (s *Store) real(path string) string { return toHost(s.mounts, path) }
+
+// nested 是 src 里面自己别的来源（和正在搬走的老位置），扫描 src 时跳过。路径按 src 的写法
+func (s *Store) nested(ctx context.Context, src *Source) ([]string, error) {
+	mine, err := s.ListSources(ctx, src.OwnerID)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	root := s.real(src.Path)
+	add := func(p string) {
+		if p = s.real(p); p != root && within(root, p) {
+			out = append(out, filepath.Join(src.Path, strings.TrimPrefix(p, strings.TrimSuffix(root, "/"))))
+		}
+	}
+	for _, m := range mine {
+		if m.ID == src.ID {
+			continue
+		}
+		add(m.Path)
+		if m.Move != nil {
+			add(m.Move.from)
+		}
+	}
+	return out, nil
+}
 
 // resolveHost 问 YesNAS：这个来源的主人现在还能不能读这个文件夹。返回容器里的路径、是否只读、要跳过的目录。
 // ErrHostOffline 表示盘不在；没有读权限返回 errNoAccess
@@ -218,8 +280,9 @@ func (s *Service) resolveHost(ctx context.Context, user, hostPath string) (path 
 		return "", false, nil, errors.New("这个位置没有挂载进相册，暂时不能用")
 	}
 	for _, d := range a.Skip {
-		if c, ok := toContainer(s.hostMounts, d); ok {
-			skip = append(skip, c)
+		// 按这个文件夹的写法：要跳过的目录可能另外有自己的挂载，直接换算出来的路径在扫描时碰不到
+		if within(a.Path, d) {
+			skip = append(skip, filepath.Join(path, strings.TrimPrefix(d, strings.TrimSuffix(a.Path, "/"))))
 		}
 	}
 	return path, !a.Write, skip, nil
@@ -254,6 +317,7 @@ func (s *Service) kickSources() {
 }
 
 func (s *Service) scanAllSources(ctx context.Context) {
+	s.ensureHomes(ctx) // 每个成员在 NAS 上的「照片」文件夹，先登记好再扫
 	list, err := s.store.enabledSources(ctx)
 	if err != nil {
 		log.Printf("sources: listing failed: %v", err)
@@ -276,6 +340,16 @@ func (s *Service) scanAllSources(ctx context.Context) {
 // scanSource 扫一个来源，新的照片、视频原地导入，返回新导入了几个。
 // 文件夹读不了（盘没挂上、权限没了）时只记下原因、什么也不动：照片先留着，盘回来后自动恢复
 func (s *Service) scanSource(ctx context.Context, src *Source) (int, error) {
+	s.scanMu.Lock()
+	defer s.scanMu.Unlock()
+	// 排队的时候可能被移除、开始移动了
+	src, err := s.store.GetSource(ctx, src.OwnerID, src.ID)
+	if errors.Is(err, ErrNotFound) {
+		return 0, nil
+	}
+	if err != nil || src.Move != nil {
+		return 0, err
+	}
 	var skip []string
 	if s.hostCheck != nil {
 		name, err := s.store.userName(ctx, src.OwnerID)
@@ -306,21 +380,40 @@ func (s *Service) scanSource(ctx context.Context, src *Source) (int, error) {
 		s.store.finishScan(ctx, src.ID, msg)
 		return 0, nil
 	}
+	inside, err := s.store.nested(ctx, src)
+	if err != nil {
+		return 0, err
+	}
+	skip = append(skip, inside...)
 	seen, err := s.store.sourcePaths(ctx, src.ID)
 	if err != nil {
 		return 0, err
+	}
+	// 相册自己的数据（缩略图、上传的临时文件）：加整个存储时会碰到，从别的挂载看到的也认得出来
+	var own []fs.FileInfo
+	for _, d := range s.ownDirs(ctx) {
+		if st, err := os.Stat(d); d != "" && err == nil {
+			own = append(own, st)
+		}
+	}
+	isOwn := func(d fs.DirEntry) bool {
+		st, err := d.Info()
+		return err == nil && slices.ContainsFunc(own, func(o fs.FileInfo) bool { return os.SameFile(o, st) })
 	}
 	added := 0
 	err = filepath.WalkDir(src.Path, func(path string, d fs.DirEntry, err error) error {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
+		if s.scanHeld(src.ID) {
+			return context.Canceled
+		}
 		if err != nil {
 			return nil // 读不了的目录跳过，接着扫别的
 		}
 		name := d.Name()
 		if d.IsDir() {
-			if path != src.Path && (skipDir(name) || isSkipped(skip, path)) {
+			if path != src.Path && (skipDir(name) || isSkipped(skip, path) || isOwn(d)) {
 				return filepath.SkipDir
 			}
 			return nil
@@ -376,8 +469,20 @@ func (s *Service) importSourceFile(ctx context.Context, src *Source, path string
 		return false, err
 	}
 	var dup uuid.UUID
-	switch err := s.db.QueryRowContext(ctx, `SELECT id FROM assets WHERE checksum = $1 AND uploaded_by = $2 LIMIT 1`, sum, src.OwnerID).Scan(&dup); {
+	var was string
+	var from *uuid.UUID
+	switch err := s.db.QueryRowContext(ctx, `SELECT id, original_path, source_id FROM assets WHERE checksum = $1 AND uploaded_by = $2 LIMIT 1`, sum, src.OwnerID).Scan(&dup, &was, &from); {
 	case err == nil:
+		if _, gone := os.Lstat(was); from != nil && *from == src.ID && errors.Is(gone, fs.ErrNotExist) {
+			// 同一个来源里的照片换了地方（改了文件夹名、在「文件」里挪过）：跟着改，不然原图打不开
+			if _, err := s.db.ExecContext(ctx, `UPDATE assets SET original_path = $2 WHERE id = $1`, dup, path); err != nil {
+				return false, err
+			}
+			if _, err := s.db.ExecContext(ctx, `DELETE FROM library_files WHERE source_id = $1 AND path = $2`, src.ID, was); err != nil {
+				return false, err
+			}
+			return false, s.store.rememberLibraryFile(ctx, &src.ID, path, &dup)
+		}
 		return false, s.store.rememberLibraryFile(ctx, &src.ID, path, nil)
 	case !errors.Is(err, sql.ErrNoRows):
 		return false, err
@@ -407,6 +512,19 @@ type addSourceRequest struct {
 }
 
 func (s *Service) listSources(w http.ResponseWriter, r *http.Request) {
+	if s.homeFinder != nil {
+		// 打开「照片来源」时就把自己的「照片」文件夹登记好，不用等下一轮（最多 15 分钟）。
+		// 在后台登记，列表不等它：问 YesNAS 可能要好几秒（比如连着的网络文件夹没响应），页面过几秒再拉一次就能看到；同一个人同时只登记一次
+		user := auth.UserID(r.Context())
+		if _, busy := homing.LoadOrStore(user, true); !busy {
+			go func() {
+				defer homing.Delete(user)
+				ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+				defer cancel()
+				_, _ = s.ensureHome(ctx, user)
+			}()
+		}
+	}
 	list, err := s.store.ListSources(r.Context(), auth.UserID(r.Context()))
 	if err != nil {
 		httpx.InternalError(w, err)
@@ -455,9 +573,9 @@ func (s *Service) addSource(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, "找不到这个文件夹")
 		return
 	}
-	// 不能是相册自己的数据（上传的照片、缩略图），不然会把它们当成来源里的照片再导入一遍
+	// 不能是相册自己的数据（上传的照片、缩略图），不然会把它们当成来源里的照片再导入一遍；只是包含它的可以，扫描时跳过
 	for _, own := range s.ownDirs(r.Context()) {
-		if own != "" && (within(own, path) || within(path, own)) {
+		if own != "" && (within(own, path) || sameDirAbove(own, filepath.Join(path, "x"))) {
 			httpx.Error(w, http.StatusForbidden, "这是相册自己存数据的位置，不能当作来源")
 			return
 		}
@@ -484,7 +602,7 @@ func (s *Service) addSource(w http.ResponseWriter, r *http.Request) {
 
 // ownDirs 是相册自己存数据的几个位置
 func (s *Service) ownDirs(ctx context.Context) []string {
-	dirs := []string{s.thumbsDir, s.tusDir}
+	dirs := []string{filepath.Dir(s.thumbsDir), s.thumbsDir, s.tusDir}
 	if s.uploadDir != nil {
 		if d, err := s.uploadDir(ctx); err == nil {
 			dirs = append(dirs, d)
@@ -494,8 +612,9 @@ func (s *Service) ownDirs(ctx context.Context) []string {
 }
 
 type updateSourceRequest struct {
-	Enabled *bool   `json:"enabled"`
-	Label   *string `json:"label"`
+	Enabled    *bool   `json:"enabled"`
+	Label      *string `json:"label"`
+	MovePaused *bool   `json:"move_paused"` // 暂停、继续移动（见 move.go）
 }
 
 func (s *Service) updateSource(w http.ResponseWriter, r *http.Request) {
@@ -536,6 +655,9 @@ func (s *Service) updateSource(w http.ResponseWriter, r *http.Request) {
 			s.kickSources()
 		}
 	}
+	if req.MovePaused != nil {
+		s.setMovePaused(r.Context(), id, *req.MovePaused)
+	}
 	src, err := s.store.GetSource(r.Context(), user, id)
 	if err != nil {
 		httpx.InternalError(w, err)
@@ -548,6 +670,14 @@ func (s *Service) deleteSource(w http.ResponseWriter, r *http.Request) {
 	id, err := uuid.Parse(r.PathValue("id"))
 	if err != nil {
 		httpx.Error(w, http.StatusBadRequest, "编号不对")
+		return
+	}
+	if src, err := s.store.GetSource(r.Context(), auth.UserID(r.Context()), id); err == nil && (src.Auto || src.Move != nil) {
+		msg := "这是你自己的照片文件夹，不能移除；不想导入的话可以暂停"
+		if src.Move != nil {
+			msg = "这个文件夹正在移动"
+		}
+		httpx.Error(w, http.StatusConflict, msg)
 		return
 	}
 	n, err := s.store.RemoveSource(r.Context(), auth.UserID(r.Context()), id)

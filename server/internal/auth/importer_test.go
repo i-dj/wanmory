@@ -41,3 +41,14 @@ func TestImportUserTokenRules(t *testing.T) {
 		t.Fatalf("no user: got %v %v", u, claimed)
 	}
 }
+
+func TestImportAllowed(t *testing.T) {
+	for path, want := range map[string]bool{
+		"/api/uploads/abc": true, "/api/sources": true, "/api/sources/1/scan": true, "/api/settings/x": true,
+		"/api/ai/status": true, "/api/perf": true, "/api/users": false, "/api/assets": false, "/api/auth/logout": false,
+	} {
+		if importAllowed(path) != want {
+			t.Errorf("importAllowed(%q) = %v, want %v", path, !want, want)
+		}
+	}
+}

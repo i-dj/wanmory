@@ -61,7 +61,7 @@ export default function SourcesCard() {
       {list && list.length > 0 && (
         <ul className="divide-y divide-line">
           {list.map((s) => (
-            <li key={s.id} className="flex flex-wrap items-center gap-3 px-5 py-4 md:px-6">
+            <li key={s.id} className="card-px flex flex-wrap items-center gap-3 py-4">
               <div className="min-w-0 flex-1">
                 <div className="truncate text-body font-medium">{s.label}</div>
                 <div className="truncate font-mono text-caption text-muted">{s.host_path}</div>
@@ -80,9 +80,11 @@ export default function SourcesCard() {
                 <Button disabled={busy} onClick={() => run(() => updateSource(s.id, { enabled: !s.enabled }))}>
                   {s.enabled ? t('暂停') : t('恢复')}
                 </Button>
-                <Button disabled={busy} onClick={() => remove(s)}>
-                  {t('移除')}
-                </Button>
+                {!s.auto && (
+                  <Button disabled={busy} onClick={() => remove(s)}>
+                    {t('移除')}
+                  </Button>
+                )}
               </div>
             </li>
           ))}

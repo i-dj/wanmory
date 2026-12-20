@@ -268,7 +268,7 @@ docker compose ps        # 确认四个服务均为 running / healthy`,
           '空',
           '已有照片目录，多个用逗号分隔，默认只读；路径后加 `:rw` 为可读写，例如 `/volume1/photo,/mnt/usb:rw`。',
         ],
-        ['`WANMORY_REGISTRY`', 'ghcr.io/i-dj', '镜像仓库地址。拉不动 ghcr.io 时换成能访问的镜像源。'],
+        ['`WANMORY_REGISTRY`', 'docker.io/yuzbit', '镜像仓库地址。拉不动 Docker Hub 时换成能访问的镜像源。'],
         ['`WANMORY_VERSION`', 'latest（最新版）', '安装哪个版本，例如 `0.4.1`。欢迎画面会显示要安装的版本号。'],
       ],
     },
@@ -484,7 +484,7 @@ services:
   # ── 相册后端：Go 程序，内嵌网页 ─────────────────────────────────
   # 负责 API、上传（tus）、任务调度、缩略图、权限；启动时自动执行数据库迁移
   server:
-    image: \${WANMORY_REGISTRY:-ghcr.io/i-dj}/wanmory-server:\${WANMORY_VERSION:-latest}
+    image: \${WANMORY_REGISTRY:-docker.io/yuzbit}/wanmory-server:\${WANMORY_VERSION:-latest}
     environment:
       DATABASE_URL: postgres://wanmory:\${WANMORY_DB_PASSWORD:-wanmory}@postgres:5432/wanmory
       WANMORY_ML_URL: http://ml:3003         # 内置 AI 服务地址；远程 AI 服务在网页「AI 设置」中配置
@@ -507,7 +507,7 @@ services:
   # ── 局域网域名广播（mDNS）──────────────────────────────────────
   # 与 server 同一镜像，只运行 mdns 子命令，广播 wanmory.local（网页中可修改）
   mdns:
-    image: \${WANMORY_REGISTRY:-ghcr.io/i-dj}/wanmory-server:\${WANMORY_VERSION:-latest}
+    image: \${WANMORY_REGISTRY:-docker.io/yuzbit}/wanmory-server:\${WANMORY_VERSION:-latest}
     command: ["mdns"]
     network_mode: host                       # 必须使用宿主机网络才能收发局域网组播
     environment:
@@ -520,7 +520,7 @@ services:
   # ── 内置 AI 服务：FastAPI + ONNX Runtime，仅使用 CPU ─────────────
   # 无状态，只接收 server 发来的预览图并返回人脸、向量、文字；未映射端口
   ml:
-    image: \${WANMORY_REGISTRY:-ghcr.io/i-dj}/wanmory-ml:\${WANMORY_VERSION:-latest}
+    image: \${WANMORY_REGISTRY:-docker.io/yuzbit}/wanmory-ml:\${WANMORY_VERSION:-latest}
     volumes:
       - \${WANMORY_MODELS_DIR:-./models}:/models  # 模型文件持久化，重建容器无需重新下载
     environment:
@@ -551,7 +551,7 @@ volumes:
         ['`WANMORY_PORT`', '8080', '宿主机映射端口，也用于网页上显示的访问地址。'],
         ['`WANMORY_TZ`', 'Asia/Shanghai', 'EXIF 中缺少时区信息时使用的时区。'],
         ['`WANMORY_VERSION`', 'latest', '镜像标签，可固定为具体版本号以控制升级节奏。'],
-        ['`WANMORY_REGISTRY`', 'ghcr.io/i-dj', '镜像仓库地址。无法访问 ghcr.io 时替换为可用的镜像仓库。'],
+        ['`WANMORY_REGISTRY`', 'docker.io/yuzbit', '镜像仓库地址。无法访问 Docker Hub 时替换为可用的镜像仓库。'],
         [
           '`WANMORY_DATA_DIR`',
           './data',

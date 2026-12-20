@@ -12,6 +12,7 @@ import { fmtMonth, t } from '@/i18n'
 // 只有一两张照片的年份也看得见、点得到。年份写在那一年开始的地方，每个月一个小点；
 // 现在看到的位置靠最右边写着哪年哪月；鼠标移上去显示鼠标那里是哪年哪月，点一下或拖动就跳过去。
 // 「最近添加」只有一个月左右，按天分（unit 是 day）：每天一个小点，标签写月份，气泡写几月几号。
+// 足迹里点开的地方按城市分组，给 places 时一个城市一段，标签和气泡写城市名。
 
 const LABEL_GAP = 22 // 像素，每一年至少占这么长，年份标签不会叠在一起
 const DOT_GAP = 5 // 像素，月份小点至少隔这么远
@@ -36,6 +37,7 @@ interface Segment extends Month {
 
 function TimelineScrubber({
   months,
+  places,
   unit = 'month',
   visible,
   loaded,
@@ -43,6 +45,7 @@ function TimelineScrubber({
   onJump,
 }: {
   months: DateCount[] // 每月（unit 是 day 时每天）照片数，从新到旧（/api/assets/dates）
+  places?: { key: string; label: string; count: number }[] // 按城市分组时：每个城市几张，和网格里的顺序一样（代替 months）
   unit?: 'month' | 'day'
   visible: VisibleRange | null // 窗口里现在看得见的是第几张到第几张
   loaded: number // 已经加载了几张，这之前的位置可以直接滚过去
@@ -55,7 +58,10 @@ function TimelineScrubber({
   const [dragging, setDragging] = useState(false)
   const [jumping, setJumping] = useState(false)
 
-  const { list, total } = useMemo(() => buildMonths(months, unit), [months, unit])
+  const { list, total } = useMemo(
+    () => (places ? buildPlaces(places) : buildMonths(months, unit)),
+    [places, months, unit],
+  )
   const segments = useMemo(() => buildScale(list, total, height), [list, total, height])
   const marks = useMemo(() => layoutMarks(segments), [segments])
 
@@ -143,7 +149,7 @@ function TimelineScrubber({
         // 隐藏时完全不挡照片；出现后整条（包括年份文字）都能点，点年份就跳到那一年的第一张
         shown ? 'opacity-100' : 'pointer-events-none opacity-0',
       )}
-      style={{ paddingTop: 'var(--toolbar-height, 120px)' }}
+      style={{ paddingTop: 'var(--toolbar-height, 120px)', marginTop: 'var(--head-height, 0px)' }}
     >
       <div
         ref={track}
@@ -185,7 +191,7 @@ function TimelineScrubber({
           <span
             key={m.key}
             className={cx(
-              'absolute right-6 -translate-y-1/2 rounded bg-page/80 px-1 text-micro leading-4 font-medium tabular-nums transition-opacity duration-150 hover:text-accent',
+              'absolute right-6 -translate-y-1/2 rounded bg-page/80 px-1 text-micro leading-4 font-medium whitespace-nowrap tabular-nums transition-opacity duration-150 hover:text-accent',
               current?.group === m.group || hovered?.group === m.group ? 'text-fg' : 'text-muted',
               covered(m.y) && 'opacity-0',
             )}
@@ -258,6 +264,17 @@ function buildMonths(months: DateCount[], unit: 'month' | 'day') {
             start,
             count,
           }
+    start += count
+    return m
+  })
+  return { list, total: start }
+}
+
+// buildPlaces：一个城市一段，自己就是一组（每个城市都写名字，放不下的跳过）
+function buildPlaces(places: { key: string; label: string; count: number }[]) {
+  let start = 0
+  const list: Month[] = places.map(({ key, label, count }) => {
+    const m: Month = { key, group: key, groupLabel: label, label, start, count }
     start += count
     return m
   })

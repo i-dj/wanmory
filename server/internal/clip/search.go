@@ -29,7 +29,7 @@ const (
 	searchSigmasText = 3.5
 )
 
-// Search 找和 text 对得上的照片：照片里认出了这些字的（每个词都要有，不分大小写、不管空格）在前，
+// Search 找和 text 对得上的照片：照片里认出了这些字、或者说明里写着的（每个词都要有，不分大小写、不管空格）在前，
 // 再是在这个地方拍的（城市、省州、国家，见 searchPlace），最后加上意思上最像的（CLIP）。
 // 只返回明显对得上的，搜「海边」不会把整个图库都搜出来
 func (s *Service) Search(ctx context.Context, text string) ([]uuid.UUID, error) {
@@ -156,13 +156,13 @@ func (s *Service) searchPlace(ctx context.Context, text string) ([]uuid.UUID, er
 	return ids, rows.Err()
 }
 
-// searchText 按认出来的字找：搜索词按空格分开，每一段都要出现在照片的字里
+// searchText 按字找：搜索词按空格分开，每一段都要出现在照片里认出来的字、或者照片的说明（信息里写的「我的最爱」）里
 func (s *Service) searchText(ctx context.Context, text string) ([]uuid.UUID, error) {
 	var conds []string
 	var args []any
 	for _, term := range strings.Fields(strings.ToLower(text)) {
 		args = append(args, "%"+escapeLike(term)+"%")
-		conds = append(conds, fmt.Sprintf(`ocr_norm LIKE $%d`, len(args)))
+		conds = append(conds, fmt.Sprintf(`(ocr_norm LIKE $%d OR lower(description) LIKE $%d)`, len(args), len(args)))
 	}
 	args = append(args, maxTextMatches)
 	rows, err := s.db.QueryContext(ctx, `

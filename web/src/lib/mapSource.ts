@@ -2,12 +2,15 @@
 // OpenStreetMap 在中国大陆打开很慢或打不开；高德在国内快，海外只有简略的地图。自动时看地图当前看的地方：
 // 在中国大陆用高德，其他地方用 OpenStreetMap，拖到别的地方会跟着换。
 //
+// 放进 YesNAS 的版本里，「OpenStreetMap」是同样数据的矢量地图（见 vectorMap.ts），拿不到、画不了时才用图片。
+//
 // 坐标：照片的 GPS 是 WGS-84，高德在中国大陆的地图用的是加了偏移的 GCJ-02（几百米），直接叠上去照片会钉歪。
 // 不去改每个图钉的坐标，而是把高德的每一块底图往回挪：GcjTileLayer 按每块中心的偏移量平移图块，
 // 图钉、轮廓、拖框都还用原来的坐标。偏移在一块图（256 像素）里几乎不变，看不出接缝。海外高德用的就是 WGS-84，不用挪
 
 import L from 'leaflet'
 import { listSettings } from './api'
+import { EMBEDDED } from './base'
 import { TILE_ATTRIBUTION, TILE_URL } from './geo'
 import { t } from '@/i18n'
 
@@ -109,7 +112,7 @@ const GcjTileLayer = L.TileLayer.extend({
 export function attachBaseLayer(map: L.Map): () => void {
   let alive = true
   let current: 'amap' | 'osm' | null = null
-  let layer: L.TileLayer | null = null
+  let layer: L.Layer | null = null
   let src: MapSource = 'auto'
   const update = () => {
     if (!alive) return
@@ -122,18 +125,29 @@ export function attachBaseLayer(map: L.Map): () => void {
     const want = amapAt(src, c.lat, c.lng) ? 'amap' : 'osm'
     if (want === current) return
     current = want
-    layer?.remove()
-    layer =
-      want === 'amap'
-        ? new GcjTileLayer(AMAP_ROAD_URL, {
-            subdomains: '1234',
-            maxZoom: 19,
-            maxNativeZoom: 18,
-            attribution: AMAP_ATTRIBUTION,
-          })
-        : L.tileLayer(TILE_URL, { maxZoom: 19, attribution: TILE_ATTRIBUTION })
-    layer.addTo(map)
-    layer.bringToBack()
+    const show = (next: L.Layer) => {
+      layer?.remove()
+      layer = next.addTo(map)
+      if (layer instanceof L.TileLayer) layer.bringToBack()
+    }
+    const pictures = () => show(L.tileLayer(TILE_URL, { maxZoom: 19, attribution: TILE_ATTRIBUTION }))
+    if (want === 'amap')
+      show(
+        new GcjTileLayer(AMAP_ROAD_URL, {
+          subdomains: '1234',
+          maxZoom: 19,
+          maxNativeZoom: 18,
+          attribution: AMAP_ATTRIBUTION,
+        }),
+      )
+    else if (EMBEDDED)
+      void import('./vectorMap')
+        .then((m) => m.vectorLayer(map))
+        .then(
+          (l) => alive && current === want && show(l),
+          () => alive && current === want && pictures(),
+        )
+    else pictures()
   }
   void mapSource().then((s) => {
     src = s

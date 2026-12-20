@@ -278,8 +278,8 @@ docker compose ps        # убедитесь, что все четыре сер
         ],
         [
           '`WANMORY_REGISTRY`',
-          'ghcr.io/i-dj',
-          'Реестр образов. Замените на доступное зеркало, если ghcr.io работает медленно или заблокирован.',
+          'docker.io/yuzbit',
+          'Реестр образов. Замените на доступное зеркало, если Docker Hub работает медленно или заблокирован.',
         ],
         [
           '`WANMORY_VERSION`',
@@ -500,7 +500,7 @@ services:
   # ── Бэкенд: программа на Go со встроенным веб-приложением ────────
   # Отвечает за API, загрузки (tus), планирование задач, миниатюры и права; при запуске выполняет миграции БД
   server:
-    image: \${WANMORY_REGISTRY:-ghcr.io/i-dj}/wanmory-server:\${WANMORY_VERSION:-latest}
+    image: \${WANMORY_REGISTRY:-docker.io/yuzbit}/wanmory-server:\${WANMORY_VERSION:-latest}
     environment:
       DATABASE_URL: postgres://wanmory:\${WANMORY_DB_PASSWORD:-wanmory}@postgres:5432/wanmory
       WANMORY_ML_URL: http://ml:3003         # адрес встроенного ИИ-сервиса; удалённый задаётся в «Настройках ИИ»
@@ -523,7 +523,7 @@ services:
   # ── Объявление локального домена (mDNS) ──────────────────────────
   # Тот же образ, что и server, запускает только подкоманду mdns; объявляет wanmory.local (можно сменить в веб-приложении)
   mdns:
-    image: \${WANMORY_REGISTRY:-ghcr.io/i-dj}/wanmory-server:\${WANMORY_VERSION:-latest}
+    image: \${WANMORY_REGISTRY:-docker.io/yuzbit}/wanmory-server:\${WANMORY_VERSION:-latest}
     command: ["mdns"]
     network_mode: host                       # для отправки и приёма мультикаста в локальной сети нужна сеть хоста
     environment:
@@ -536,7 +536,7 @@ services:
   # ── Встроенный ИИ-сервис: FastAPI + ONNX Runtime, только CPU ─────
   # Без состояния; получает превью от server и возвращает лица, векторы и текст; порт не публикуется
   ml:
-    image: \${WANMORY_REGISTRY:-ghcr.io/i-dj}/wanmory-ml:\${WANMORY_VERSION:-latest}
+    image: \${WANMORY_REGISTRY:-docker.io/yuzbit}/wanmory-ml:\${WANMORY_VERSION:-latest}
     volumes:
       - \${WANMORY_MODELS_DIR:-./models}:/models  # модели сохраняются, пересоздание контейнера не требует повторной загрузки
     environment:
@@ -571,7 +571,7 @@ volumes:
           'latest',
           'Тег образа; закрепите конкретную версию, чтобы самим решать, когда обновляться.',
         ],
-        ['`WANMORY_REGISTRY`', 'ghcr.io/i-dj', 'Реестр образов. Если ghcr.io недоступен, замените на доступный.'],
+        ['`WANMORY_REGISTRY`', 'docker.io/yuzbit', 'Реестр образов. Если Docker Hub недоступен, замените на доступный.'],
         [
           '`WANMORY_DATA_DIR`',
           './data',

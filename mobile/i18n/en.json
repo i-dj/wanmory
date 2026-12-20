@@ -78,5 +78,8 @@
   "暂停": "Pause",
   "同步暂停": "Sync paused",
   "{n} 项已在万象": "{n} items in Wanmory",
-  "已同步 {done} / {total}": "Synced {done} / {total}"
+  "已同步 {done} / {total}": "Synced {done} / {total}",
+  "备份名称": "Backup name",
+  "照片会存到服务器上这个名字的文件夹和相册里；几部手机各起一个名字，就分开放": "Photos are saved in a folder and an album with this name on the server. Give each phone its own name to keep them apart",
+  "例如：我的手机备份": "For example: My phone backup"
 }
