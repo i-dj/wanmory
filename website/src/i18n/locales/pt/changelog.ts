@@ -3,6 +3,15 @@
 // A version missing here (or with a different number of bullets) falls back to the English original.
 
 const changelog: Record<string, string[]> = {
+  'v0.7.1': [
+    "Dentro do YesNAS, as fotos que você envia são salvas na sua própria pasta Fotos no NAS (backups do celular numa pasta à parte e num álbum com o mesmo nome), e os envios aparecem nas tarefas em segundo plano do YesNAS",
+    "As fontes de fotos podem ser movidas para outra pasta: os arquivos são movidos em segundo plano um a um, e todas as fotos continuam abrindo durante a mudança",
+    "Dentro do YesNAS as páginas ganharam visual novo: novos cabeçalhos na biblioteca, nos álbuns e nas pessoas, Seleção da IA e Neste dia lado a lado, um mapa vetorial nítido em Pegadas e uma prévia desfocada de cada foto enquanto carrega",
+    "A página de classificações filtra de 1 a 5 estrelas, várias de uma vez",
+    "A verificação de atualizações consulta primeiro a central de versões, para que uma versão com problema possa ser retirada e uma correção importante possa ser obrigatória; as imagens também estão no Docker Hub (docker.io/yuzbit), agora o padrão. Os ajustes têm “Relatar um problema”, e os erros são relatados sem caminhos de arquivos nem senhas",
+    "lugares na China costumavam mostrar um distrito ou vila em vez da cidade; eles são consultados de novo e mostram a cidade",
+    "dentro do YesNAS, depois que outra pessoa entrava no YesNAS, o Wanmory podia continuar mostrando as fotos da pessoa anterior; agora ele entra de novo como quem está conectado ao YesNAS",
+  ],
   'v0.7.0': [
     "Fontes de fotos: quando o Wanmory roda dentro do YesNAS, cada membro pode adicionar pastas do NAS em Definições → Fontes de fotos. As pastas são analisadas onde estão a cada 15 minutos e os ficheiros nunca são movidos; só se podem adicionar pastas que se tem permissão de leitura no YesNAS, e uma pasta que fique offline mantém as suas fotos até voltar",
     "Os administradores passam a ver apenas as suas próprias fotos e as partilhadas com eles, como os outros membros; as fotos da pasta de origem de outra pessoa não são vistas por mais ninguém",

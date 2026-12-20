@@ -3,6 +3,15 @@
 // A version missing here (or with a different number of bullets) falls back to the English original.
 
 const changelog: Record<string, string[]> = {
+  'v0.7.1': [
+    "Dentro de YesNAS, las fotos que subes se guardan en tu propia carpeta Fotos del NAS (las copias del móvil en una carpeta aparte y en un álbum con el mismo nombre), y las subidas aparecen en las tareas en segundo plano de YesNAS",
+    "Las fuentes de fotos se pueden mover a otra carpeta: los archivos se mueven en segundo plano de uno en uno y todas las fotos siguen visibles mientras tanto",
+    "Dentro de YesNAS las páginas tienen un aspecto nuevo: nuevas cabeceras en la fototeca, los álbumes y las personas, Selección IA y Tal día como hoy lado a lado, un mapa vectorial nítido en Huellas y una vista previa borrosa de cada foto mientras carga",
+    "La página de valoraciones puede filtrar de 1 a 5 estrellas, varias a la vez",
+    "La búsqueda de actualizaciones consulta primero al centro de versiones, para poder retirar una versión defectuosa y exigir una corrección importante; las imágenes también están en Docker Hub (docker.io/yuzbit), ahora la opción predeterminada. Los ajustes tienen «Informar de un problema» y los errores se notifican sin rutas de archivos ni contraseñas",
+    "los lugares de China solían mostrar un distrito o pueblo en vez de la ciudad; se vuelven a consultar y muestran la ciudad",
+    "dentro de YesNAS, después de que otra persona iniciara sesión en YesNAS, Wanmory podía seguir mostrando las fotos de la anterior; ahora vuelve a iniciar sesión con quien esté en YesNAS",
+  ],
   'v0.7.0': [
     "Fuentes de fotos: cuando Wanmory se usa dentro de YesNAS, cada miembro puede añadir carpetas del NAS en Ajustes → Fuentes de fotos. Las carpetas se analizan donde están cada 15 minutos y los archivos nunca se mueven; solo se pueden añadir carpetas con permiso de lectura en YesNAS, y una carpeta que se desconecta conserva sus fotos hasta que vuelva",
     "Los administradores ahora ven solo sus propias fotos y las que les comparten, igual que el resto de miembros; las fotos de la carpeta de origen de otra persona no las ve nadie más",

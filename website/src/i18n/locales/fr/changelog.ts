@@ -3,6 +3,15 @@
 // A version missing here (or with a different number of bullets) falls back to the English original.
 
 const changelog: Record<string, string[]> = {
+  'v0.7.1': [
+    "Dans YesNAS, les photos que vous importez sont enregistrées dans votre propre dossier Photos sur le NAS (les sauvegardes du téléphone dans un dossier à part, et dans un album du même nom), et les importations s’affichent dans les tâches en arrière-plan de YesNAS",
+    "Les sources de photos peuvent être déplacées vers un autre dossier : les fichiers sont déplacés en arrière-plan un par un, et chaque photo reste consultable pendant le déplacement",
+    "Dans YesNAS, les pages ont un nouveau look : nouveaux en-têtes pour la photothèque, les albums et les personnes, Sélection IA et Ce jour-là côte à côte, une carte vectorielle nette dans Traces, et un aperçu flou de chaque photo pendant son chargement",
+    "La page Notes peut filtrer de 1 à 5 étoiles, plusieurs à la fois",
+    "La recherche de mises à jour interroge d’abord le centre de publication, pour pouvoir retirer une version défectueuse et rendre obligatoire un correctif important ; les images sont aussi sur Docker Hub (docker.io/yuzbit), désormais par défaut. Les réglages ont une carte « Signaler un problème », et les erreurs sont signalées sans chemins de fichiers ni mots de passe",
+    "les lieux en Chine affichaient souvent un district ou un bourg au lieu de la ville ; ils sont recherchés à nouveau et affichent la ville",
+    "dans YesNAS, après la connexion d’une autre personne à YesNAS, Wanmory pouvait continuer à montrer les photos de la personne précédente ; il se reconnecte désormais avec la personne connectée à YesNAS",
+  ],
   'v0.7.0': [
     "Sources de photos : quand Wanmory fonctionne dans YesNAS, chaque membre peut ajouter des dossiers du NAS dans Réglages → Sources de photos. Les dossiers sont analysés sur place toutes les 15 minutes et les fichiers ne sont jamais déplacés ; on ne peut ajouter que des dossiers que l'on a le droit de lire dans YesNAS, et un dossier qui passe hors ligne garde ses photos jusqu'à son retour",
     "Les administrateurs ne voient plus que leurs propres photos et celles qu'on partage avec eux, comme les autres membres ; les photos du dossier source de quelqu'un d'autre ne sont visibles par personne d'autre",

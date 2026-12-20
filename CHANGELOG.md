@@ -4,6 +4,16 @@ Each version's section becomes the notes of its GitHub Release, which Settings �
 Newest first; headings look like `## v0.5.1 — 2026-11-17`. Fixes start with `Fix: `.
 Translations live in `website/src/i18n/locales/<lang>/changelog.ts`, one string per bullet in the same order.
 
+## v0.7.1 — 2026-12-19
+
+- Inside YesNAS, the photos you upload are saved in your own Photos folder on the NAS (phone backups in a folder of their own, and in an album of the same name), and uploads show in YesNAS's background tasks
+- Photo sources can be moved to another folder: the files are moved in the background one at a time, and every photo stays viewable while they move
+- Inside YesNAS the pages have a new look: new headers for the library, albums and people, AI picks and On this day side by side, a sharp vector map in Footprints, and a blurred preview of each photo while it loads
+- The Ratings page can filter by 1 to 5 stars, several at once
+- Update checks ask the release center first, so a bad release can be withdrawn and a serious fix can be required; images are also on Docker Hub (docker.io/yuzbit), now the default. Settings has a Report a problem card, and errors are reported with file paths and passwords removed
+- Fix: Places in China often showed a district or town instead of the city; they are looked up again and show the city
+- Fix: Inside YesNAS, after someone else signed in to YesNAS, Wanmory could keep showing the previous person's photos; it now signs in again as whoever is signed in to YesNAS
+
 ## v0.7.0 — 2026-12-15
 
 - Photo sources: when Wanmory runs inside YesNAS, each member can add folders on the NAS in Settings → Photo sources. Folders are scanned where they are every 15 minutes and the files are never moved; you can only add folders you have permission to read in YesNAS, and a folder that goes offline keeps its photos until it is back

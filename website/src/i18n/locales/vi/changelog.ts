@@ -3,6 +3,15 @@
 // A version missing here (or with a different number of bullets) falls back to the English original.
 
 const changelog: Record<string, string[]> = {
+  'v0.7.1': [
+    "Khi dùng trong YesNAS, ảnh bạn tải lên được lưu vào thư mục Ảnh của riêng bạn trên NAS (bản sao lưu từ điện thoại nằm trong thư mục riêng và trong album cùng tên), và tiến độ tải lên hiện trong tác vụ nền của YesNAS",
+    "Nguồn ảnh có thể chuyển sang thư mục khác: các tệp được chuyển dần trong nền từng tệp một, và mọi ảnh vẫn mở được trong lúc chuyển",
+    "Khi dùng trong YesNAS, các trang có giao diện mới: đầu trang mới cho thư viện, album và người, AI chọn và Ngày này năm xưa nằm cạnh nhau, bản đồ vector sắc nét trong Dấu chân, và ảnh xem trước mờ khi ảnh đang tải",
+    "Trang đánh giá lọc theo 1 đến 5 sao, chọn được nhiều mức",
+    "Kiểm tra cập nhật hỏi trung tâm phát hành trước, nên có thể rút lại bản phát hành lỗi và bắt buộc cập nhật bản sửa quan trọng; image cũng có trên Docker Hub (docker.io/yuzbit), giờ là mặc định. Cài đặt có thêm «Báo lỗi», và lỗi được gửi đi sau khi bỏ đường dẫn tệp và mật khẩu",
+    "địa danh ở Trung Quốc thường hiện quận hoặc thị trấn thay vì thành phố; nay được tra lại và hiện tên thành phố",
+    "khi dùng trong YesNAS, sau khi người khác đăng nhập YesNAS, Wanmory có thể vẫn hiện ảnh của người trước; nay nó đăng nhập lại theo người đang đăng nhập YesNAS",
+  ],
   'v0.7.0': [
     "Nguồn ảnh: khi Wanmory chạy bên trong YesNAS, mỗi thành viên có thể thêm thư mục trên NAS trong Cài đặt → Nguồn ảnh. Thư mục được quét tại chỗ mỗi 15 phút và tệp không bao giờ bị di chuyển; chỉ thêm được thư mục mà bạn có quyền đọc trong YesNAS, và thư mục bị ngoại tuyến vẫn giữ ảnh cho đến khi nó trở lại",
     "Quản trị viên giờ cũng chỉ thấy ảnh của mình và ảnh được chia sẻ, giống các thành viên khác; ảnh trong thư mục nguồn của người khác không ai khác nhìn thấy",

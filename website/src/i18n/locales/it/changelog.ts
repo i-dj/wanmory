@@ -3,6 +3,15 @@
 // A version missing here (or with a different number of bullets) falls back to the English original.
 
 const changelog: Record<string, string[]> = {
+  'v0.7.1': [
+    "Dentro YesNAS, le foto che carichi vengono salvate nella tua cartella Foto sul NAS (i backup del telefono in una cartella a parte e in un album con lo stesso nome), e i caricamenti compaiono tra le attività in background di YesNAS",
+    "Le sorgenti foto si possono spostare in un’altra cartella: i file vengono spostati in background uno alla volta e ogni foto resta visibile durante lo spostamento",
+    "Dentro YesNAS le pagine hanno un aspetto nuovo: nuove intestazioni per libreria, album e persone, Scelte dell’IA e Accadde oggi affiancati, una mappa vettoriale nitida in Tracce e un’anteprima sfocata di ogni foto mentre si carica",
+    "La pagina delle valutazioni filtra da 1 a 5 stelle, anche più di una",
+    "Il controllo degli aggiornamenti chiede prima al centro rilasci, così una versione difettosa può essere ritirata e una correzione importante resa obbligatoria; le immagini sono anche su Docker Hub (docker.io/yuzbit), ora predefinito. Nelle impostazioni c’è «Segnala un problema» e gli errori vengono segnalati senza percorsi dei file né password",
+    "i luoghi in Cina mostravano spesso un distretto o un paese invece della città; vengono cercati di nuovo e mostrano la città",
+    "dentro YesNAS, dopo che un’altra persona accedeva a YesNAS, Wanmory poteva continuare a mostrare le foto della persona precedente; ora accede di nuovo come chi è connesso a YesNAS",
+  ],
   'v0.7.0': [
     "Fonti delle foto: quando Wanmory gira dentro YesNAS, ogni membro può aggiungere cartelle del NAS in Impostazioni → Fonti delle foto. Le cartelle vengono scansionate dove sono ogni 15 minuti e i file non vengono mai spostati; si possono aggiungere solo cartelle che in YesNAS si ha il permesso di leggere, e una cartella che va offline conserva le sue foto finché non torna",
     "Gli amministratori ora vedono solo le proprie foto e quelle condivise con loro, come gli altri membri; le foto della cartella fonte di un altro non sono visibili a nessun altro",

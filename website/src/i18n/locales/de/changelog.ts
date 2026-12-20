@@ -3,6 +3,15 @@
 // A version missing here (or with a different number of bullets) falls back to the English original.
 
 const changelog: Record<string, string[]> = {
+  'v0.7.1': [
+    "In YesNAS werden deine hochgeladenen Fotos in deinem eigenen Fotos-Ordner auf dem NAS gespeichert (Handy-Backups in einem eigenen Ordner und in einem gleichnamigen Album), und Uploads erscheinen in den Hintergrundaufgaben von YesNAS",
+    "Fotoquellen lassen sich in einen anderen Ordner verschieben: Die Dateien werden im Hintergrund einzeln verschoben, und jedes Foto bleibt dabei aufrufbar",
+    "In YesNAS haben die Seiten ein neues Aussehen: neue Köpfe für Mediathek, Alben und Personen, KI-Auswahl und An diesem Tag nebeneinander, eine scharfe Vektorkarte in Spuren und eine unscharfe Vorschau jedes Fotos beim Laden",
+    "Die Bewertungsseite filtert nach 1 bis 5 Sternen, auch mehrere zugleich",
+    "Die Update-Prüfung fragt zuerst das Release-Center, damit ein fehlerhaftes Release zurückgezogen und eine wichtige Korrektur verpflichtend gemacht werden kann; die Images liegen auch auf Docker Hub (docker.io/yuzbit), jetzt der Standard. In den Einstellungen gibt es „Problem melden“, und Fehler werden ohne Dateipfade und Passwörter gemeldet",
+    "Orte in China zeigten oft einen Bezirk oder Ort statt der Stadt; sie werden neu abgefragt und zeigen die Stadt",
+    "In YesNAS konnte Wanmory nach der Anmeldung einer anderen Person bei YesNAS weiter die Fotos der vorherigen Person zeigen; jetzt meldet es sich neu als die bei YesNAS angemeldete Person an",
+  ],
   'v0.7.0': [
     "Fotoquellen: Läuft Wanmory in YesNAS, kann jedes Mitglied unter Einstellungen → Fotoquellen Ordner auf dem NAS hinzufügen. Die Ordner werden an Ort und Stelle alle 15 Minuten durchsucht, die Dateien werden nie verschoben; man kann nur Ordner hinzufügen, für die man in YesNAS Leserechte hat, und ein Ordner, der offline geht, behält seine Fotos, bis er wieder da ist",
     "Admins sehen jetzt wie alle anderen Mitglieder nur ihre eigenen und die mit ihnen geteilten Fotos; Fotos aus dem Quellordner eines anderen sind für niemand sonst sichtbar",
