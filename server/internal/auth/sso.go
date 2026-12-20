@@ -62,6 +62,10 @@ type ssoConfig struct {
 	ClientID string `json:"client_id"`
 	Secret   string `json:"client_secret"`
 	Auto     bool   `json:"auto"`
+	// Host：装在 YesNAS 里时由 YesNAS 给的（见 SeedHostSSO）。Issuer 是 YesNAS 在本机的地址，
+	// 浏览器走的是 YesNAS 自己的地址（万象挂在它下面）：去登录用相对路径，换令牌、拿公钥走本机，
+	// 令牌里的发行者按浏览器打开的地址核对
+	Host bool `json:"host,omitempty"`
 }
 
 func (c ssoConfig) enabled() bool { return c.Issuer != "" && c.ClientID != "" && c.Secret != "" }
@@ -69,6 +73,7 @@ func (c ssoConfig) enabled() bool { return c.Issuer != "" && c.ClientID != "" &&
 // ssoPending 是跳去 YesNAS 登录的一次：回来时按 state 找到它
 type ssoPending struct {
 	nonce, verifier, redirect, next string
+	issuer                          string // 令牌里应该是哪个发行者
 	at                              time.Time
 }
 
@@ -138,11 +143,16 @@ func (s *Service) ssoRoutes(mux *http.ServeMux) {
 
 // callbackURL 是要填到 YesNAS 里的回调地址：按现在打开万象用的地址算
 func callbackURL(r *http.Request) string {
+	return site(r) + httpx.Prefix(r) + "/api/auth/sso/callback"
+}
+
+// site 是浏览器打开万象用的网站地址（挂在 YesNAS 下面时就是 YesNAS 的地址：它转过来时 Host 不变）
+func site(r *http.Request) string {
 	scheme := "http"
 	if r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https") {
 		scheme = "https"
 	}
-	return scheme + "://" + r.Host + httpx.Prefix(r) + "/api/auth/sso/callback"
+	return scheme + "://" + r.Host
 }
 
 // getSSO：GET /api/auth/sso（管理员），{issuer, client_id, has_secret, auto, callback}，密钥不回给网页
@@ -176,6 +186,7 @@ func (s *Service) putSSO(w http.ResponseWriter, r *http.Request) {
 	if req.Secret == "" {
 		req.Secret = old.Secret
 	}
+	req.Host = old.Host && strings.TrimRight(strings.TrimSpace(req.Issuer), "/") == old.Issuer
 	if u, err := url.Parse(req.Issuer); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 		httpx.Error(w, http.StatusBadRequest, "发行者地址要以 http:// 或 https:// 开头")
 		return
@@ -184,7 +195,7 @@ func (s *Service) putSSO(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, "请填写客户端 ID 和客户端密钥")
 		return
 	}
-	if _, err := s.discover(r.Context(), req.Issuer, true); err != nil {
+	if _, err := s.provider(r.Context(), req, true); err != nil {
 		httpx.Error(w, http.StatusBadRequest, "连不上这个发行者地址："+err.Error())
 		return
 	}
@@ -243,14 +254,17 @@ func (s *Service) ssoStart(w http.ResponseWriter, r *http.Request) {
 		ssoFail(w, r, err)
 		return
 	}
-	d, err := s.discover(r.Context(), c.Issuer, false)
+	d, err := s.provider(r.Context(), c, false)
 	if err != nil {
 		ssoFail(w, r, fmt.Errorf("连不上 NAS：%w", err))
 		return
 	}
 	st := s.sso()
 	p := ssoPending{nonce: randomString(16), verifier: randomString(32), redirect: callbackURL(r),
-		next: safeNext(r, r.URL.Query().Get("next")), at: time.Now()}
+		next: safeNext(r, r.URL.Query().Get("next")), issuer: c.Issuer, at: time.Now()}
+	if c.Host {
+		p.issuer = site(r)
+	}
 	state := randomString(16)
 	st.mu.Lock()
 	for k, v := range st.pending {
@@ -442,7 +456,7 @@ func (s *Service) exchange(ctx context.Context, c ssoConfig, p ssoPending, code 
 	if code == "" {
 		return nil, errors.New("no code")
 	}
-	d, err := s.discover(ctx, c.Issuer, false)
+	d, err := s.provider(ctx, c, false)
 	if err != nil {
 		return nil, err
 	}
@@ -477,8 +491,8 @@ func (s *Service) exchange(ctx context.Context, c ssoConfig, p ssoPending, code 
 		return nil, err
 	}
 	switch {
-	case strings.TrimRight(claims.Iss, "/") != c.Issuer:
-		return nil, fmt.Errorf("issuer is %q, expected %q", claims.Iss, c.Issuer)
+	case strings.TrimRight(claims.Iss, "/") != p.issuer:
+		return nil, fmt.Errorf("issuer is %q, expected %q", claims.Iss, p.issuer)
 	case !claims.audience(c.ClientID):
 		return nil, errors.New("the token is for another app")
 	case time.Now().After(time.Unix(claims.Exp, 0).Add(time.Minute)):
@@ -567,6 +581,46 @@ func (s *Service) discover(ctx context.Context, issuer string, fresh bool) (*dis
 	st.disco[issuer] = nd
 	st.mu.Unlock()
 	return nd, nil
+}
+
+// provider 是这份配置的发行者说明：装在 YesNAS 里（Host）时不用去问，地址都是定的
+func (s *Service) provider(ctx context.Context, c ssoConfig, fresh bool) (*discovery, error) {
+	if !c.Host {
+		return s.discover(ctx, c.Issuer, fresh)
+	}
+	st := s.sso()
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	key := "host " + c.Issuer
+	d := st.disco[key]
+	if d == nil {
+		d = &discovery{Issuer: c.Issuer, Authz: "/oidc/authorize", Token: c.Issuer + "/oidc/token",
+			JWKSURI: c.Issuer + "/oidc/jwks", loadedAt: time.Now()}
+		st.disco[key] = d
+	}
+	return d, nil
+}
+
+// SeedHostSSO：装在 YesNAS 里、YesNAS 给了客户端 ID 和密钥时（WANMORY_SSO_CLIENT_ID、WANMORY_SSO_CLIENT_SECRET），
+// 启动时把单点登录设好：第一次打开相册就是 YesNAS 里登录着的人，不用先建管理员。
+// 管理员自己设的（不是 YesNAS 给的）不动；YesNAS 给的保留管理员改过的「自动登录」
+func (s *Service) SeedHostSSO(ctx context.Context, hostURL, clientID, secret string) error {
+	c := ssoConfig{Issuer: strings.TrimRight(hostURL, "/"), ClientID: clientID, Secret: secret, Auto: true, Host: true}
+	old, err := s.loadSSO(ctx)
+	if err != nil {
+		return err
+	}
+	if old.enabled() && !old.Host {
+		return nil
+	}
+	if old.Host {
+		c.Auto = old.Auto
+	}
+	raw, _ := json.Marshal(c)
+	_, err = s.db.ExecContext(ctx, `
+		INSERT INTO settings (key, value) VALUES ($1, $2)
+		ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`, settingSSO, raw)
+	return err
 }
 
 // publicKey 找签名用的公钥：缓存里没有这个 kid（对方换了密钥）时重新读一次

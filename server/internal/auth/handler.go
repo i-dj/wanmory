@@ -190,6 +190,9 @@ func (s *Service) state(w http.ResponseWriter, r *http.Request) {
 		httpx.InternalError(w, err)
 		return
 	}
+	if c, err := s.loadSSO(r.Context()); need && err == nil && c.enabled() {
+		need = false // 单点登录开着：第一个从 YesNAS 进来的人新建（YesNAS 的管理员在这里也是管理员），不用先建管理员
+	}
 	httpx.JSON(w, http.StatusOK, map[string]any{
 		"setup_needed": need, "user": UserFrom(r.Context()), "guest": !need && s.guestOn(r.Context()),
 		"sso": s.ssoStatus(r.Context()), // 单点登录：{enabled, auto}，登录页用

@@ -71,7 +71,7 @@ func TestSSOExchange(t *testing.T) {
 	idp := newFakeIdP(t)
 	s := &Service{}
 	c := ssoConfig{Issuer: idp.srv.URL, ClientID: "wanmory", Secret: "s3cret"}
-	p := ssoPending{nonce: "n1", verifier: "v1", redirect: "http://photos/api/auth/sso/callback"}
+	p := ssoPending{nonce: "n1", verifier: "v1", redirect: "http://photos/api/auth/sso/callback", issuer: idp.srv.URL}
 	good := func() map[string]any {
 		return map[string]any{"iss": idp.srv.URL, "aud": "wanmory", "sub": "7", "exp": time.Now().Add(time.Hour).Unix(),
 			"nonce": "n1", "preferred_username": "小明", "role": "admin"}
@@ -118,6 +118,38 @@ func TestSSOExchange(t *testing.T) {
 	forged, _ := json.Marshal(map[string]any{"iss": idp.srv.URL, "aud": "wanmory", "sub": "1", "exp": time.Now().Add(time.Hour).Unix(), "nonce": "n1"})
 	if _, err := s.verifyIDToken(context.Background(), d, parts[0]+"."+base64.RawURLEncoding.EncodeToString(forged)+"."+parts[2]); err == nil {
 		t.Error("改过内容的令牌不该通过验签")
+	}
+}
+
+// 装在 YesNAS 里（Host）：不去问发行者说明，去登录用相对路径；令牌按本机换，发行者按浏览器打开的地址核对
+func TestSSOHost(t *testing.T) {
+	idp := newFakeIdP(t)
+	s := &Service{}
+	c := ssoConfig{Issuer: idp.srv.URL, ClientID: "wanmory", Secret: "s3cret", Host: true}
+	d, err := s.provider(context.Background(), c, true)
+	if err != nil || d.Authz != "/oidc/authorize" || d.Token != idp.srv.URL+"/oidc/token" {
+		t.Fatalf("发行者说明不对：%+v %v", d, err)
+	}
+	p := ssoPending{nonce: "n1", verifier: "v1", redirect: "http://nas.local/apps/photos/api/auth/sso/callback", issuer: "http://nas.local"}
+	claims := func(iss string) map[string]any {
+		return map[string]any{"iss": iss, "aud": "wanmory", "sub": "7", "exp": time.Now().Add(time.Hour).Unix(),
+			"nonce": "n1", "preferred_username": "小明", "role": "admin"}
+	}
+	idp.claims = claims("http://nas.local")
+	if got, err := s.exchange(context.Background(), c, p, "code1"); err != nil || got.Sub != "7" {
+		t.Fatalf("浏览器地址签发的令牌应该通过：%+v %v", got, err)
+	}
+	idp.claims = claims("http://other.local")
+	if _, err := s.exchange(context.Background(), c, p, "code1"); err == nil {
+		t.Error("别的地址签发的令牌不该通过")
+	}
+
+	r := httptest.NewRequest("GET", "/api/auth/sso/start", nil)
+	r.Host = "nas.local:8443"
+	r.Header.Set("X-Forwarded-Proto", "https")
+	r.Header.Set("X-Forwarded-Prefix", "/apps/photos")
+	if got := callbackURL(r); got != "https://nas.local:8443/apps/photos/api/auth/sso/callback" {
+		t.Errorf("回调地址是 %s", got)
 	}
 }
 
