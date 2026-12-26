@@ -4,6 +4,11 @@ Each version's section becomes the notes of its GitHub Release, which Settings �
 Newest first; headings look like `## v0.5.1 — 2026-11-17`. Fixes start with `Fix: `.
 Translations live in `website/src/i18n/locales/<lang>/changelog.ts`, one string per bullet in the same order.
 
+## v0.7.3 — 2026-12-26
+
+- Photos whose files were deleted outside Wanmory (in YesNAS's Files, over SMB…) now leave the library too, together with their thumbnails. Files that were moved keep their favorites and albums, files that are put back are added again, and photos on a drive that isn't connected are kept
+- Fix: Downloading a photo whose file is gone saved an error message under the photo's name; it now says the original can't be found
+
 ## v0.7.2 — 2026-12-20
 
 - Wanmory installed during YesNAS setup signs in with YesNAS by itself: it opens already signed in as whoever is signed in to YesNAS, with no admin to create first (YesNAS admins are Wanmory admins too)

@@ -3,6 +3,10 @@
 // A version missing here (or with a different number of bullets) falls back to the English original.
 
 const changelog: Record<string, string[]> = {
+  'v0.7.3': [
+    "Wanmory 밖(YesNAS의 파일, SMB 등)에서 사진 파일을 삭제하면 라이브러리의 사진과 썸네일도 함께 삭제됩니다. 옮긴 파일은 즐겨찾기와 앨범을 유지하고, 되돌린 파일은 다시 추가되며, 연결되지 않은 드라이브의 사진은 그대로 유지됩니다",
+    "원본 파일이 없는 사진을 다운로드하면 오류 메시지가 사진 이름으로 저장되었습니다. 이제 원본을 찾을 수 없다고 알려 줍니다",
+  ],
   'v0.7.2': [
     "YesNAS 설정 중에 함께 설치한 Wanmory는 YesNAS로 자동 로그인합니다. 열면 바로 YesNAS에 로그인한 사람으로 사용할 수 있고, 먼저 관리자를 만들 필요가 없습니다(YesNAS 관리자는 Wanmory에서도 관리자입니다)",
   ],

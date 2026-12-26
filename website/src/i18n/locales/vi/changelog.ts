@@ -3,6 +3,10 @@
 // A version missing here (or with a different number of bullets) falls back to the English original.
 
 const changelog: Record<string, string[]> = {
+  'v0.7.3': [
+    "Ảnh có tệp bị xóa bên ngoài Wanmory (trong Tệp của YesNAS, qua SMB…) cũng được xóa khỏi thư viện cùng với ảnh thu nhỏ. Tệp được di chuyển vẫn giữ mục yêu thích và album, tệp được đưa trở lại sẽ được thêm lại, còn ảnh trên ổ đĩa chưa kết nối vẫn được giữ",
+    "Khi tải xuống ảnh có tệp gốc không còn, thông báo lỗi bị lưu dưới tên ảnh; giờ đây sẽ báo không tìm thấy tệp gốc",
+  ],
   'v0.7.2': [
     "Wanmory được cài trong lúc thiết lập YesNAS tự đăng nhập bằng YesNAS: mở ra là dùng ngay với người đang đăng nhập YesNAS, không cần tạo quản trị viên trước (quản trị viên YesNAS cũng là quản trị viên trong Wanmory)",
   ],

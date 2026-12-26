@@ -21,7 +21,7 @@ Open-source, self-hosted AI photo library. Back up your phone, find photos by fa
 | `yuzbit/wanmory-ml` | The AI service: faces, search and OCR. Models are downloaded on demand from Settings |
 | `pgvector/pgvector:pg17` | The database |
 
-Tags: `latest` and each version, such as `0.7.2`. The same images are on `ghcr.io/yuzbit`.
+Tags: `latest` and each version, such as `0.7.3`. The same images are on `ghcr.io/yuzbit`.
 
 ## Quick start
 

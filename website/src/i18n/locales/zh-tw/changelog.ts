@@ -3,6 +3,10 @@
 // A version missing here (or with a different number of bullets) falls back to the English original.
 
 const changelog: Record<string, string[]> = {
+  'v0.7.3': [
+    "在相簿以外（YesNAS 的「檔案」、SMB 等）刪除了照片檔案，相簿裡的照片和縮圖會一起刪除。移動了位置的照片保留收藏和相簿，放回來的會重新匯入，硬碟沒有連接時照片不受影響",
+    "下載原始檔案已經不在的照片時，會把錯誤訊息存成照片檔案；現在會提示找不到原始檔案",
+  ],
   'v0.7.2': [
     "在 YesNAS 設定時選裝的萬象會自動用 YesNAS 登入：打開就是 YesNAS 裡正登入著的人，不必先建立管理員（YesNAS 的管理員在萬象裡也是管理員）",
   ],

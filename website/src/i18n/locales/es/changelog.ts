@@ -3,6 +3,10 @@
 // A version missing here (or with a different number of bullets) falls back to the English original.
 
 const changelog: Record<string, string[]> = {
+  'v0.7.3': [
+    "Las fotos cuyos archivos se eliminaron fuera de Wanmory (en Archivos de YesNAS, por SMB…) también salen de la biblioteca, junto con sus miniaturas. Los archivos movidos conservan sus favoritos y álbumes, los que se devuelven se añaden de nuevo y las fotos de un disco no conectado se conservan",
+    "Al descargar una foto cuyo archivo ya no existe se guardaba un mensaje de error con el nombre de la foto; ahora se avisa de que no se encuentra el original",
+  ],
   'v0.7.2': [
     "Wanmory instalado durante la configuración de YesNAS inicia sesión solo con YesNAS: se abre ya con la persona que tiene la sesión abierta en YesNAS, sin crear antes un administrador (los administradores de YesNAS también lo son en Wanmory)",
   ],

@@ -3,6 +3,10 @@
 // A version missing here (or with a different number of bullets) falls back to the English original.
 
 const changelog: Record<string, string[]> = {
+  'v0.7.3': [
+    "Le foto i cui file sono stati eliminati fuori da Wanmory (nei File di YesNAS, via SMB…) escono anche dalla libreria, insieme alle miniature. I file spostati mantengono preferiti e album, quelli rimessi al loro posto vengono aggiunti di nuovo e le foto su un disco non collegato restano",
+    "Scaricando una foto il cui file non esiste più veniva salvato un messaggio di errore con il nome della foto; ora viene segnalato che l’originale non è stato trovato",
+  ],
   'v0.7.2': [
     "Wanmory installato durante la configurazione di YesNAS accede da solo con YesNAS: si apre già con la persona che ha effettuato l’accesso a YesNAS, senza creare prima un amministratore (gli amministratori di YesNAS lo sono anche in Wanmory)",
   ],

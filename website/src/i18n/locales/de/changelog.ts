@@ -3,6 +3,10 @@
 // A version missing here (or with a different number of bullets) falls back to the English original.
 
 const changelog: Record<string, string[]> = {
+  'v0.7.3': [
+    "Werden Fotodateien außerhalb von Wanmory gelöscht (in den Dateien von YesNAS, über SMB …), verschwinden die Fotos samt Vorschaubildern auch aus der Mediathek. Verschobene Dateien behalten Favoriten und Alben, zurückgelegte werden wieder hinzugefügt, und Fotos auf einem nicht verbundenen Laufwerk bleiben erhalten",
+    "Beim Herunterladen eines Fotos, dessen Datei fehlt, wurde eine Fehlermeldung unter dem Namen des Fotos gespeichert; jetzt erscheint der Hinweis, dass das Original nicht gefunden wurde",
+  ],
   'v0.7.2': [
     "Wird Wanmory bei der Einrichtung von YesNAS mit installiert, meldet es sich selbst über YesNAS an: Es öffnet sich direkt mit der Person, die in YesNAS angemeldet ist, ohne dass zuerst ein Admin angelegt werden muss (YesNAS-Admins sind auch in Wanmory Admins)",
   ],
