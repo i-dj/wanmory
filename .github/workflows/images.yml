@@ -52,6 +52,8 @@ jobs:
         uses: docker/build-push-action@v6
         with:
           build-args: VERSION=${{ env.VERSION }}
+          # YesNAS and other Docker tools show it as the app's version
+          labels: org.opencontainers.image.version=${{ env.VERSION }}
           context: ${{ matrix.context }}
           file: ${{ matrix.dockerfile }}
           platforms: ${{ matrix.platform }}
