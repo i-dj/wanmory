@@ -7,6 +7,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -72,7 +73,7 @@ func (s *Service) scanLibrary(ctx context.Context) (int, error) {
 	if _, err := os.Stat(s.libraryDir); errors.Is(err, fs.ErrNotExist) {
 		return 0, nil
 	}
-	seen, err := s.store.libraryPaths(ctx)
+	seen, err := s.store.seenFiles(ctx, nil)
 	if err != nil {
 		return 0, err
 	}
@@ -156,21 +157,41 @@ func (s *Service) importLibraryFile(ctx context.Context, path string) (bool, err
 	return true, s.store.rememberLibraryFile(ctx, nil, path, &a.ID)
 }
 
-func (s *Store) libraryPaths(ctx context.Context) (map[string]bool, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT path FROM library_files WHERE source_id IS NULL`)
+// clockSlack 是数据库和放文件的盘的时钟最多差多少：差一点的不算更新
+const clockSlack = 5 * time.Second
+
+// seenFiles 是扫到过、不用再导入的文件。没有照片的是重复的，或者在相册里永久删除了的：不会自己回来。
+// 但是文件比上次扫到它的时间还新，就是删了以后又放进来的另一个文件（手机重新备份……），忘掉老的，当作新文件
+func (s *Store) seenFiles(ctx context.Context, source *uuid.UUID) (map[string]bool, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT path, seen_at, asset_id IS NULL FROM library_files WHERE source_id IS NOT DISTINCT FROM $1`, source)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	seen := map[string]bool{}
+	var again []string
 	for rows.Next() {
 		var p string
-		if err := rows.Scan(&p); err != nil {
+		var at time.Time
+		var none bool
+		if err := rows.Scan(&p, &at, &none); err != nil {
 			return nil, err
+		}
+		if none && born(p).After(at.Add(clockSlack)) {
+			again = append(again, p)
+			continue
 		}
 		seen[p] = true
 	}
-	return seen, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	for part := range slices.Chunk(again, 5000) {
+		if _, err := s.db.ExecContext(ctx, `DELETE FROM library_files WHERE source_id IS NOT DISTINCT FROM $1 AND asset_id IS NULL AND path = ANY($2)`, source, part); err != nil {
+			return nil, err
+		}
+	}
+	return seen, nil
 }
 
 // rememberLibraryFile 记下扫到过这个文件；source 为空的是老的全局照片目录

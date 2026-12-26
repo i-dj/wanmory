@@ -255,6 +255,28 @@ func TestRemoveGone(t *testing.T) {
 	}
 	s.scanAllSources(ctx)
 	has("永久删除的", "two/b.jpg", "one/spare/keep.jpg", "one/trip/c.jpg")
+
+	// 文件也删了，又重新放进来（手机重新备份），中间没有扫描过：是新的文件，要导入
+	remove("one/a.jpg")
+	put(filepath.Join(one, "a.jpg"))
+	if _, err := conn.Exec(`UPDATE library_files SET seen_at = now() - interval '1 hour' WHERE path = $1`, filepath.Join(one, "a.jpg")); err != nil {
+		t.Fatal(err)
+	}
+	s.scanAllSources(ctx)
+	has("重新备份的", "one/a.jpg", "two/b.jpg", "one/spare/keep.jpg", "one/trip/c.jpg")
+
+	// 永久删除时一起删原文件的，马上忘掉这个路径
+	a = files()["one/a.jpg"]
+	var src uuid.UUID
+	if err := conn.QueryRow(`UPDATE assets SET deleted_at = now() WHERE id = $1 RETURNING source_id`, a).Scan(&src); err != nil {
+		t.Fatal(err)
+	}
+	if res, err := s.store.PurgeDeleted(ctx, []uuid.UUID{a}, &u.ID, u.ID, map[uuid.UUID]string{src: one}); err != nil || res.Removed != 1 {
+		t.Fatal(res, err)
+	}
+	put(filepath.Join(one, "a.jpg"))
+	s.scanAllSources(ctx)
+	has("一起删了又放回来", "one/a.jpg", "two/b.jpg", "one/spare/keep.jpg", "one/trip/c.jpg")
 }
 
 // 以前扫到、没记过在哪块盘上的文件

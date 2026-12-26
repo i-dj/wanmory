@@ -303,7 +303,7 @@ func (s *Service) settle(ctx context.Context, from, dest string) error {
 		defer tx.Rollback()
 		if _, err = tx.ExecContext(ctx, `UPDATE assets SET original_path = $2 WHERE original_path = $1`, from, dest); err == nil {
 			if _, err = tx.ExecContext(ctx, `DELETE FROM library_files a USING library_files b WHERE a.path = $2 AND b.path = $1 AND a.source_id IS NOT DISTINCT FROM b.source_id`, from, dest); err == nil {
-				_, err = tx.ExecContext(ctx, `UPDATE library_files SET path = $2 WHERE path = $1`, from, dest)
+				_, err = tx.ExecContext(ctx, `UPDATE library_files SET path = $2, seen_at = now() WHERE path = $1`, from, dest)
 			}
 		}
 		if err == nil {

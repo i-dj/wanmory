@@ -209,23 +209,6 @@ func (s *Store) RemoveSource(ctx context.Context, owner, id uuid.UUID) (int, err
 	return n, nil
 }
 
-func (s *Store) sourcePaths(ctx context.Context, source uuid.UUID) (map[string]bool, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT path FROM library_files WHERE source_id = $1`, source)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	seen := map[string]bool{}
-	for rows.Next() {
-		var p string
-		if err := rows.Scan(&p); err != nil {
-			return nil, err
-		}
-		seen[p] = true
-	}
-	return seen, rows.Err()
-}
-
 func (s *Store) finishScan(ctx context.Context, source uuid.UUID, scanErr string) {
 	if _, err := s.db.ExecContext(ctx, `UPDATE sources SET last_scan_at = now(), last_error = $2 WHERE id = $1`, source, scanErr); err != nil {
 		log.Printf("sources: saving the scan result failed: %v", err)
@@ -401,7 +384,7 @@ func (s *Service) scanSource(ctx context.Context, src *Source) (added int, whole
 		return 0, false, err
 	}
 	skip = append(skip, inside...)
-	seen, err := s.store.sourcePaths(ctx, src.ID)
+	seen, err := s.store.seenFiles(ctx, &src.ID)
 	if err != nil {
 		return 0, false, err
 	}

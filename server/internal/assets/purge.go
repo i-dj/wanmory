@@ -147,6 +147,10 @@ func (s *Store) PurgeDeleted(ctx context.Context, ids []uuid.UUID, owner *uuid.U
 		switch err := os.Remove(f); {
 		case err == nil:
 			res.Removed++
+			// 文件也删了：以后同名的是另一个文件，要导入
+			if _, err := s.db.ExecContext(ctx, `DELETE FROM library_files WHERE path = $1 AND asset_id IS NULL`, f); err != nil {
+				return res, err
+			}
 		case errors.Is(err, fs.ErrNotExist):
 			res.Missing++
 		default:
