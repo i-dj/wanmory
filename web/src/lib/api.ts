@@ -3,6 +3,7 @@
 import * as tus from 'tus-js-client'
 import { locale, t } from '@/i18n'
 import { BASE, EMBEDDED, withBase } from '@/lib/base'
+import { showAlert } from '@/lib/dialog'
 import { reportResponse } from '@/lib/report'
 import { choiceLabel, modelLabel, serverText as translate } from '@/i18n/server'
 
@@ -245,6 +246,7 @@ export const assetDates = (filter: Filter, unit: DateUnit) =>
 // 某个时间之后新增或变化过的照片（入库、读完元数据、生成缩略图）。more 为 true 表示变化太多没返回完。
 interface AssetChanges {
   items: Asset[]
+  removed?: string[] // 原文件被删，已经从相册清掉的照片
   server_time: string
   more: boolean
 }
@@ -818,6 +820,8 @@ function submitDownload(fields: Record<string, string>) {
     frame.hidden = true
     document.body.append(frame)
   }
+  // 正常下载时 iframe 里不会加载出东西；加载了就是服务器回了错误，例如原文件已经不在了
+  frame.onload = () => void explainDownload(fields)
   const form = document.createElement('form')
   form.method = 'POST'
   form.action = withBase('/api/assets/download')
@@ -832,6 +836,24 @@ function submitDownload(fields: Record<string, string>) {
   document.body.append(form)
   form.submit()
   form.remove()
+}
+
+// explainDownload 说明为什么没下载成：/api/ 的回答带 CSP sandbox，iframe 里的文字读不到，所以再问一次，只看错误
+async function explainDownload(fields: Record<string, string>) {
+  const stop = new AbortController()
+  let detail: string | undefined
+  try {
+    const res = await fetch(withBase('/api/assets/download'), {
+      method: 'POST',
+      body: new URLSearchParams(fields),
+      signal: stop.signal,
+    })
+    if (res.ok) return stop.abort() // 能下载：有的浏览器刚建好 iframe 时也会来这里，不是错误
+    detail = serverText(((await res.json()) as { error?: string }).error)
+  } catch {
+    // 连不上，或者不是 JSON：只说没下载成功
+  }
+  showAlert(t('没有下载成功'), detail, 'danger')
 }
 
 // ---- 相册 ----

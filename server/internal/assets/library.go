@@ -58,6 +58,11 @@ func (s *Service) RunLibrary(ctx context.Context) {
 		} else if n > 0 {
 			log.Printf("library: imported %d new files from %s; reading metadata, making thumbnails and running AI next", n, s.libraryDir)
 		}
+		if n, err := s.removeGone(ctx, nil); err != nil {
+			log.Printf("library: removing deleted photos failed: %v", err)
+		} else if n > 0 {
+			log.Printf("library: removed %d photos whose files were deleted from %s", n, s.libraryDir)
+		}
 		timer.Reset(libraryEvery)
 	}
 }

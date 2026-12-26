@@ -164,7 +164,7 @@ func TestSaveUploads(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n, err := s.scanSource(ctx, src); n != 0 || err != nil {
+	if n, _, err := s.scanSource(ctx, src); n != 0 || err != nil {
 		t.Error("扫描又导入了", n, err)
 	}
 

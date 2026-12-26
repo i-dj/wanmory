@@ -607,6 +607,7 @@ func isForeignKeyViolation(err error) bool {
 
 // listAlbums：GET /api/albums，从新到旧
 func (s *Service) listAlbums(w http.ResponseWriter, r *http.Request) {
+	s.freshen(r.Context())
 	list, err := s.store.Albums(r.Context(), auth.UserID(r.Context()))
 	if err != nil {
 		httpx.InternalError(w, err)

@@ -323,11 +323,20 @@ func (s *Service) scanAllSources(ctx context.Context) {
 		log.Printf("sources: listing failed: %v", err)
 		return
 	}
+	s.scanSources(ctx, list)
+}
+
+// scanSources 扫这几个来源：先都导入新的，再清掉原文件已经被删的（从一个来源挪到另一个来源的不算删，见 gone.go）
+func (s *Service) scanSources(ctx context.Context, list []*Source) {
+	var ok []*Source
 	for _, src := range list {
 		if ctx.Err() != nil {
 			return
 		}
-		n, err := s.scanSource(ctx, src)
+		n, whole, err := s.scanSource(ctx, src)
+		if whole {
+			ok = append(ok, src)
+		}
 		switch {
 		case err != nil:
 			log.Printf("sources: scanning %s failed: %v", src.Path, err)
@@ -335,40 +344,47 @@ func (s *Service) scanAllSources(ctx context.Context) {
 			log.Printf("sources: imported %d new files from %s; reading metadata, making thumbnails and running AI next", n, src.Path)
 		}
 	}
+	for _, src := range ok {
+		if n, err := s.removeGone(ctx, &src.ID); err != nil {
+			log.Printf("sources: removing deleted photos of %s failed: %v", src.Path, err)
+		} else if n > 0 {
+			log.Printf("sources: removed %d photos whose files were deleted from %s", n, src.Path)
+		}
+	}
 }
 
-// scanSource 扫一个来源，新的照片、视频原地导入，返回新导入了几个。
+// scanSource 扫一个来源，新的照片、视频原地导入，返回新导入了几个、是不是从头到尾扫完了。
 // 文件夹读不了（盘没挂上、权限没了）时只记下原因、什么也不动：照片先留着，盘回来后自动恢复
-func (s *Service) scanSource(ctx context.Context, src *Source) (int, error) {
+func (s *Service) scanSource(ctx context.Context, src *Source) (added int, whole bool, err error) {
 	s.scanMu.Lock()
 	defer s.scanMu.Unlock()
 	// 排队的时候可能被移除、开始移动了
-	src, err := s.store.GetSource(ctx, src.OwnerID, src.ID)
+	src, err = s.store.GetSource(ctx, src.OwnerID, src.ID)
 	if errors.Is(err, ErrNotFound) {
-		return 0, nil
+		return 0, false, nil
 	}
 	if err != nil || src.Move != nil {
-		return 0, err
+		return 0, false, err
 	}
 	var skip []string
 	if s.hostCheck != nil {
 		name, err := s.store.userName(ctx, src.OwnerID)
 		if err != nil {
-			return 0, err
+			return 0, false, err
 		}
 		path, readOnly, sk, err := s.resolveHost(ctx, name, src.HostPath)
 		switch {
 		case errors.Is(err, ErrHostOffline), errors.Is(err, errNoAccess):
 			s.store.finishScan(ctx, src.ID, err.Error()) // 照片先留着，不动
-			return 0, nil
+			return 0, false, nil
 		case err != nil:
-			return 0, err // YesNAS 暂时问不到，下次再扫；上次的结果不变
+			return 0, false, err // YesNAS 暂时问不到，下次再扫；上次的结果不变
 		}
 		skip = sk
 		if path != src.Path || readOnly != src.ReadOnly {
 			src.Path, src.ReadOnly = path, readOnly
 			if _, err := s.db.ExecContext(ctx, `UPDATE sources SET path = $2, read_only = $3 WHERE id = $1`, src.ID, path, readOnly); err != nil {
-				return 0, err
+				return 0, false, err
 			}
 		}
 	}
@@ -378,16 +394,16 @@ func (s *Service) scanSource(ctx context.Context, src *Source) (int, error) {
 			msg = "读不了这个文件夹：" + err.Error()
 		}
 		s.store.finishScan(ctx, src.ID, msg)
-		return 0, nil
+		return 0, false, nil
 	}
 	inside, err := s.store.nested(ctx, src)
 	if err != nil {
-		return 0, err
+		return 0, false, err
 	}
 	skip = append(skip, inside...)
 	seen, err := s.store.sourcePaths(ctx, src.ID)
 	if err != nil {
-		return 0, err
+		return 0, false, err
 	}
 	// 相册自己的数据（缩略图、上传的临时文件）：加整个存储时会碰到，从别的挂载看到的也认得出来
 	var own []fs.FileInfo
@@ -400,7 +416,7 @@ func (s *Service) scanSource(ctx context.Context, src *Source) (int, error) {
 		st, err := d.Info()
 		return err == nil && slices.ContainsFunc(own, func(o fs.FileInfo) bool { return os.SameFile(o, st) })
 	}
-	added := 0
+	dirs := map[string]time.Time{}
 	err = filepath.WalkDir(src.Path, func(path string, d fs.DirEntry, err error) error {
 		if ctx.Err() != nil {
 			return ctx.Err()
@@ -415,6 +431,9 @@ func (s *Service) scanSource(ctx context.Context, src *Source) (int, error) {
 		if d.IsDir() {
 			if path != src.Path && (skipDir(name) || isSkipped(skip, path) || isOwn(d)) {
 				return filepath.SkipDir
+			}
+			if st, err := d.Info(); err == nil {
+				dirs[path] = st.ModTime() // 读里面的文件之前记，之后再变的下次看得出来
 			}
 			return nil
 		}
@@ -435,10 +454,13 @@ func (s *Service) scanSource(ctx context.Context, src *Source) (int, error) {
 		return nil
 	})
 	if errors.Is(err, context.Canceled) {
-		return added, nil
+		return added, false, nil
 	}
 	s.store.finishScan(ctx, src.ID, "")
-	return added, err
+	if err == nil {
+		s.gone.saw(src.ID, dirs)
+	}
+	return added, err == nil, err
 }
 
 func isSkipped(skip []string, path string) bool {

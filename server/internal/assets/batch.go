@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -200,6 +201,13 @@ func (s *Service) download(w http.ResponseWriter, r *http.Request) {
 	}
 	if len(list) == 0 {
 		httpx.Error(w, http.StatusNotFound, ErrNotFound.Error())
+		return
+	}
+
+	// 原文件不在了的不下载：不能把错误提示当成照片存下来
+	list = slices.DeleteFunc(list, func(a *Asset) bool { return missing(a.OriginalPath) })
+	if len(list) == 0 {
+		httpx.Error(w, http.StatusNotFound, errNoOriginal.Error())
 		return
 	}
 

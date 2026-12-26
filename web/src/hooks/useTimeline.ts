@@ -178,7 +178,9 @@ export function useTimeline(filter: Filter) {
     if (gen !== generation.current) return
     if (res.more) return reload()
     sinceRef.current = res.server_time
-    setAssets(mergeChanges(listRef.current, res.items, cursorRef.current !== null, filterRef.current))
+    const gone = new Set(res.removed)
+    const left = gone.size ? listRef.current.filter((a) => !gone.has(a.id)) : listRef.current
+    setAssets(mergeChanges(left, res.items, cursorRef.current !== null, filterRef.current))
   }, [reload, setAssets])
 
   // applyChanges 把本页面刚改过的照片（例如点了收藏、删除了选中的）合并进列表，不用等下一次增量刷新

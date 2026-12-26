@@ -36,6 +36,7 @@ type Service struct {
 	deviceMu    sync.Mutex                                // 手机备份相册「没有就建」不能同时建两个
 	sourceKick  chan struct{}                             // 让 RunSources 马上扫一次
 	scanMu      sync.Mutex                                // 扫描一个来源时拿着：开始移动要等它
+	gone        goneState                                 // 清掉原文件已经被删的照片（见 gone.go）
 	moveKick    chan struct{}                             // 让 RunMoves 马上看一次
 	moveMu      sync.Mutex                                // 管下面两个
 	moving      map[uuid.UUID]context.CancelFunc          // 正在搬的来源 → 让它停下

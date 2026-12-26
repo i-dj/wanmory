@@ -29,6 +29,7 @@ func storeError(w http.ResponseWriter, err error) {
 
 // summary 返回一个分类的概要：GET /api/assets/summary，筛选参数和 list 一样。
 func (s *Service) summary(w http.ResponseWriter, r *http.Request) {
+	s.freshen(r.Context())
 	f, err := ParseFilter(r.URL.Query())
 	if err != nil {
 		httpx.Error(w, http.StatusBadRequest, err.Error())
@@ -100,6 +101,9 @@ func (s *Service) list(w http.ResponseWriter, r *http.Request) {
 		}
 		after = &c
 	}
+	if after == nil {
+		s.freshen(r.Context()) // 刚打开：原文件已经被删的不要再给出去
+	}
 	now, err := s.store.Now(r.Context())
 	if err != nil {
 		httpx.InternalError(w, err)
@@ -126,7 +130,7 @@ func (s *Service) list(w http.ResponseWriter, r *http.Request) {
 
 // changes 返回 since 之后新增或变化过的照片：GET /api/assets/changes?since=<上次的 server_time>
 // 带 album=<相册 ID> 时只返回这个相册里的（看相册时用，新放进相册的照片也算变化）。
-// 返回 {items, server_time, more}；more 为 true 表示变化太多没返回完，网页应该重新加载列表。
+// 返回 {items, removed, server_time, more}；removed 是原文件被删、已经从相册清掉的照片 ID；more 为 true 表示变化太多没返回完，网页应该重新加载列表。
 func (s *Service) changes(w http.ResponseWriter, r *http.Request) {
 	since, err := time.Parse(time.RFC3339Nano, r.URL.Query().Get("since"))
 	if err != nil {
@@ -142,11 +146,13 @@ func (s *Service) changes(w http.ResponseWriter, r *http.Request) {
 		}
 		album = &id
 	}
+	s.freshen(r.Context())
 	now, err := s.store.Now(r.Context())
 	if err != nil {
 		httpx.InternalError(w, err)
 		return
 	}
+	removed, forgot := s.gone.since(since)
 	const max = 1000
 	list, err := s.store.ChangedSince(r.Context(), auth.UserID(r.Context()), since, album, max+1)
 	if err != nil {
@@ -157,7 +163,7 @@ func (s *Service) changes(w http.ResponseWriter, r *http.Request) {
 	if more {
 		list = list[:max]
 	}
-	httpx.JSON(w, http.StatusOK, map[string]any{"items": list, "server_time": now.Add(-changeOverlap), "more": more})
+	httpx.JSON(w, http.StatusOK, map[string]any{"items": list, "removed": removed, "server_time": now.Add(-changeOverlap), "more": more || forgot})
 }
 
 // DiskUsage 是存照片的那块磁盘：总容量和还能用的空间（字节）
@@ -167,6 +173,7 @@ type DiskUsage struct {
 }
 
 func (s *Service) stats(w http.ResponseWriter, r *http.Request) {
+	s.freshen(r.Context())
 	st, err := s.store.Stats(r.Context(), auth.UserID(r.Context()))
 	if err != nil {
 		httpx.InternalError(w, err)
@@ -247,6 +254,9 @@ const (
 	fileOriginal
 )
 
+// errNoOriginal 是原文件不在了：被删了还没来得及清掉，或者盘没有挂上
+var errNoOriginal = errors.New("找不到原文件，可能已被删除，或者所在的硬盘没有连接")
+
 // serveFile 返回照片的某个文件。http.ServeFile 会处理缓存头和 Range 请求，视频可以拖动进度。
 func (s *Service) serveFile(kind fileKind) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -271,6 +281,10 @@ func (s *Service) serveFile(kind fileKind) http.HandlerFunc {
 			// 缩略图和预览图生成后基本不变，让浏览器缓存一天
 			w.Header().Set("Cache-Control", "private, max-age=86400")
 		} else {
+			if missing(*path) {
+				httpx.Error(w, http.StatusNotFound, errNoOriginal.Error())
+				return
+			}
 			w.Header().Set("Content-Type", safeType(a.MimeType))
 		}
 		http.ServeFile(w, r, *path)
