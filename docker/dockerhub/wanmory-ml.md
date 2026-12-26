@@ -16,7 +16,7 @@ The AI service of [Wanmory](https://wanmory.com), the open-source, self-hosted A
 | `yuzbit/wanmory-ml` | The AI service (this image) |
 | `pgvector/pgvector:pg17` | The database |
 
-Tags: `latest` and each version, such as `0.7.3`. The same images are on `ghcr.io/yuzbit`.
+Tags: `latest` and each version, such as `0.7.4`. The same images are on `ghcr.io/yuzbit`.
 
 ## Use it with Wanmory
 

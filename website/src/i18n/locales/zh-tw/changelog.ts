@@ -3,6 +3,9 @@
 // A version missing here (or with a different number of bullets) falls back to the English original.
 
 const changelog: Record<string, string[]> = {
+  'v0.7.4': [
+    "在相簿裡永久刪除過的照片，之後同名檔案重新放回來（例如手機重新備份）時沒有匯入；現在會當作新照片匯入",
+  ],
   'v0.7.3': [
     "在相簿以外（YesNAS 的「檔案」、SMB 等）刪除了照片檔案，相簿裡的照片和縮圖會一起刪除。移動了位置的照片保留收藏和相簿，放回來的會重新匯入，硬碟沒有連接時照片不受影響",
     "下載原始檔案已經不在的照片時，會把錯誤訊息存成照片檔案；現在會提示找不到原始檔案",

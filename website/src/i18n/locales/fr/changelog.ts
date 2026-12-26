@@ -3,6 +3,9 @@
 // A version missing here (or with a different number of bullets) falls back to the English original.
 
 const changelog: Record<string, string[]> = {
+  'v0.7.4': [
+    "Les fichiers supprimés puis remis sous le même nom (par une nouvelle sauvegarde du téléphone, par exemple) n’étaient pas ajoutés si leurs photos avaient été supprimées définitivement dans Wanmory ; ils sont maintenant ajoutés comme de nouvelles photos",
+  ],
   'v0.7.3': [
     "Les photos dont les fichiers ont été supprimés en dehors de Wanmory (dans les Fichiers de YesNAS, via SMB…) quittent aussi la photothèque, avec leurs miniatures. Les fichiers déplacés gardent leurs favoris et leurs albums, ceux remis en place sont ajoutés de nouveau, et les photos d’un disque non connecté sont conservées",
     "Télécharger une photo dont le fichier n’existe plus enregistrait un message d’erreur sous le nom de la photo ; Wanmory indique maintenant que l’original est introuvable",

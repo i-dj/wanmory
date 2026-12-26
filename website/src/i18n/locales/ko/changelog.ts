@@ -3,6 +3,9 @@
 // A version missing here (or with a different number of bullets) falls back to the English original.
 
 const changelog: Record<string, string[]> = {
+  'v0.7.4': [
+    "Wanmory에서 영구 삭제한 사진과 같은 이름의 파일을 나중에 다시 넣어도(휴대폰 재백업 등) 추가되지 않았습니다. 이제 새 사진으로 추가됩니다",
+  ],
   'v0.7.3': [
     "Wanmory 밖(YesNAS의 파일, SMB 등)에서 사진 파일을 삭제하면 라이브러리의 사진과 썸네일도 함께 삭제됩니다. 옮긴 파일은 즐겨찾기와 앨범을 유지하고, 되돌린 파일은 다시 추가되며, 연결되지 않은 드라이브의 사진은 그대로 유지됩니다",
     "원본 파일이 없는 사진을 다운로드하면 오류 메시지가 사진 이름으로 저장되었습니다. 이제 원본을 찾을 수 없다고 알려 줍니다",

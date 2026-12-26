@@ -3,6 +3,9 @@
 // A version missing here (or with a different number of bullets) falls back to the English original.
 
 const changelog: Record<string, string[]> = {
+  'v0.7.4': [
+    "Dateien, die gelöscht und später unter demselben Namen zurückgelegt wurden (etwa bei einer neuen Handysicherung), wurden nicht hinzugefügt, wenn ihre Fotos in Wanmory endgültig gelöscht worden waren; jetzt werden sie als neue Fotos hinzugefügt",
+  ],
   'v0.7.3': [
     "Werden Fotodateien außerhalb von Wanmory gelöscht (in den Dateien von YesNAS, über SMB …), verschwinden die Fotos samt Vorschaubildern auch aus der Mediathek. Verschobene Dateien behalten Favoriten und Alben, zurückgelegte werden wieder hinzugefügt, und Fotos auf einem nicht verbundenen Laufwerk bleiben erhalten",
     "Beim Herunterladen eines Fotos, dessen Datei fehlt, wurde eine Fehlermeldung unter dem Namen des Fotos gespeichert; jetzt erscheint der Hinweis, dass das Original nicht gefunden wurde",

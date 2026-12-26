@@ -4,6 +4,10 @@ Each version's section becomes the notes of its GitHub Release, which Settings �
 Newest first; headings look like `## v0.5.1 — 2026-11-17`. Fixes start with `Fix: `.
 Translations live in `website/src/i18n/locales/<lang>/changelog.ts`, one string per bullet in the same order.
 
+## v0.7.4 — 2026-12-26
+
+- Fix: Files that were deleted and later put back under the same name (a phone backing up again, for example) weren't added when their photos had been deleted permanently in Wanmory
+
 ## v0.7.3 — 2026-12-26
 
 - Photos whose files were deleted outside Wanmory (in YesNAS's Files, over SMB…) now leave the library too, together with their thumbnails. Files that were moved keep their favorites and albums, files that are put back are added again, and photos on a drive that isn't connected are kept
